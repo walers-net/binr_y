@@ -105,31 +105,8 @@ a:hover {
 	outline-offset: 3px;
 }
 
-.site-version {
-	position: fixed;
-	pointer-events: none;
-	right: 8px;
-	bottom: 8px;
-	right: max(8px, env(safe-area-inset-right));
-	bottom: max(8px, env(safe-area-inset-bottom));
-	z-index: 1;
-	font-size: 1rem;
-	opacity: 0.5;
-}
-
-.site-version u {
-	text-decoration-thickness: 1px;
-}
-
 @media (max-width: 480px) {
 	body {
 		font-size: 1rem;
-	}
-}
-
-@media (max-width: 24rem) {
-	footer {
-		padding-block-end: 2rem;
-		padding-block-end: calc(2rem + env(safe-area-inset-bottom));
 	}
 }

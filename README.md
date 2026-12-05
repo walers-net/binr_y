@@ -8,6 +8,8 @@ Update the version and build number manually in the `binr_y.js` banner. The vers
 
 ## Starting the matrix
 
+Serve this directory with any static HTTP server. For a local preview, run `python3 -m http.server 8000` from the project directory and open `http://localhost:8000/`.
+
 Serve `binr_y.js` over HTTP(S) with a JavaScript MIME type and import `startBinry` from a module script. Pass an existing canvas element and an optional options object. Use `aria-hidden="true"` when the canvas is decorative.
 
 ```html
