@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+.AppleDouble/
+._*
+.Spotlight-V100/
+.Trashes/
+
+# Nova
+/.nova/
+
+# Dépendances web
+/node_modules/
+/vendor/
+
+# Configuration locale et journaux
+.env
+.env.*
+!.env.example
+!.env.sample
+*.log

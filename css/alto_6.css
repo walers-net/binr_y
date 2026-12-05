@@ -1,0 +1,135 @@
+:root {
+	--link-accent: #4a607a;
+	--page-background: #e4e4de;
+	--content-shadow: 3px 3px 1px #00000028;
+	font-family: monospace;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	min-height: 100dvh;
+	margin: 0;
+	background: var(--page-background);
+	color: #22221c;
+	font-size: 1.25rem;
+	text-shadow: var(--content-shadow);
+}
+
+.alto_6-banner {
+	--logo-width: 1122px;
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	max-width: 1186px;
+	min-width: 0;
+	margin: 0 auto;
+	padding: 24px 1rem;
+	padding: 24px clamp(1rem, 4vw, 2rem);
+	text-align: center;
+}
+
+.binr_y {
+	--binr-y-background: var(--page-background);
+	--binr-y-shades: rgb(0 0 0 / 24%) | rgb(0 0 0 / 16%) | rgb(0 0 0 / 12%) | rgb(0 0 0 / 6%);
+}
+
+.alto_6-banner img {
+	display: block;
+	flex-shrink: 0;
+	height: auto;
+	margin-bottom: 16px;
+	aspect-ratio: 1122 / 165;
+	filter: drop-shadow(var(--content-shadow));
+}
+
+.alto_6-banner img,
+.alto_6-banner h1 {
+	width: 100%;
+	max-width: 1122px;
+	max-width: var(--logo-width);
+}
+
+.alto_6-banner h1 {
+	margin: 0;
+	font-size: 4vw;
+	font-size: clamp(0.75rem, 4vw, 3.4rem);
+	line-height: 1.1;
+	word-wrap: break-word;
+	overflow-wrap: anywhere;
+}
+
+@media (min-width: 1360px) {
+	.alto_6-banner h1 {
+		font-size: 3.4rem;
+	}
+}
+
+@supports (container-type: inline-size) and (font-size: 1cqi) and (font-size-adjust: ch-width 0.6) {
+	.alto_6-banner {
+		container-type: inline-size;
+	}
+
+	.alto_6-banner h1 {
+		/* Fit the 34 monospace characters to the logo width. */
+		font-size: calc(min(100cqi, var(--logo-width)) / 34 / 0.6);
+		font-size-adjust: ch-width 0.6;
+	}
+}
+
+footer {
+	padding: 0.5rem 1rem;
+	text-align: center;
+}
+
+a {
+	color: #1c231e;
+	text-decoration: underline dotted var(--link-accent) 2px;
+	text-underline-offset: 0.2em;
+}
+
+a:hover {
+	color: var(--link-accent);
+}
+
+:focus-visible {
+	outline: 2px solid var(--link-accent);
+	outline-offset: 3px;
+}
+
+.site-version {
+	position: fixed;
+	pointer-events: none;
+	right: 8px;
+	bottom: 8px;
+	right: max(8px, env(safe-area-inset-right));
+	bottom: max(8px, env(safe-area-inset-bottom));
+	z-index: 1;
+	font-size: 1rem;
+	opacity: 0.5;
+}
+
+.site-version u {
+	text-decoration-thickness: 1px;
+}
+
+@media (max-width: 480px) {
+	body {
+		font-size: 1rem;
+	}
+}
+
+@media (max-width: 24rem) {
+	footer {
+		padding-block-end: 2rem;
+		padding-block-end: calc(2rem + env(safe-area-inset-bottom));
+	}
+}
