@@ -4,25 +4,40 @@ binr_y is a browser JavaScript module that turns a text message into an animated
 
 ![binr_y demo with a red title over the binary matrix](docs/demo.png)
 
-## Embed the matrix
+## Design and deploy
 
-Copy [binr_y.js](js/binr_y.js) and [binr_y.css](css/binr_y.css) into your project. Serve the module over HTTP(S) with a JavaScript MIME type. Place the canvas inside the element whose content should appear in front of it. Use `aria-hidden="true"` for a decorative canvas.
+Use [`binr_y.js`](js/binr_y.js) while designing the layout. Use [`binr_y.raw.js`](js/binr_y.raw.js) in production. Both modules expose `startBinry(canvas, options)`. The production module omits the debug overlay, keyboard shortcuts, and performance counters.
+
+1. Preview the page with `binr_y.js`, or open [the local demo](index.html), which includes the same design controls. Press `d` to open the overlay. Use the [debug controls](#debug-controls) to position and size the canvas against your page content.
+2. Record your settings before closing the overlay. Copy the layout mode, font size, rows per edge, and scroll state into `mode`, `cellSize`, `edgeRows`, and `scroll`. In sized mode, read the canvas's inline CSS `width` and `height` in your browser's inspector, since the overlay reports bitmap dimensions. For a fixed position, wait for the resize transition to finish and copy the overlay's `x` and `y` values with their `px` suffix. For a responsive layout, use percentage values for the dimensions you want to scale and omit `x` or `y` on any axis you want centered.
+3. Pass the recorded settings to `startBinry`, switch the import to `binr_y.raw.js`, and preview the production layout at the viewport sizes you support.
+
+## Embed the production module
+
+Copy [`binr_y.raw.js`](js/binr_y.raw.js) and [`binr_y.css`](css/binr_y.css) into your project. Serve the module over HTTP(S) with a JavaScript MIME type. Place the canvas inside the element whose content should appear in front of it. Use `aria-hidden="true"` for a decorative canvas.
 
 ```html
 <link rel="stylesheet" href="./css/binr_y.css">
 <canvas id="binr_y" class="binr_y" aria-hidden="true" hidden></canvas>
 
 <script type="module">
-  import { startBinry } from './js/binr_y.js';
+  import { startBinry } from './js/binr_y.raw.js';
 
   const canvas = document.getElementById('binr_y');
-  const stop = startBinry(canvas);
+  const stop = startBinry(canvas, {
+    mode: 'sized',
+    width: '60%',
+    height: '50%',
+    cellSize: 17,
+    edgeRows: 8,
+    scroll: false,
+  });
 
   // Call stop() before removing or reinitializing the canvas.
 </script>
 ```
 
-The default mode fills the viewport with whole cells. For a smaller centered matrix, call `startBinry(canvas, { mode: 'sized', width: '60%', height: '50%' })`. The returned function stops the renderer, disconnects its observer and listeners, clears the drawing buffers, and restores the canvas's original inline styles and hidden state.
+The example centers the matrix on both axes. With no options, the renderer fills the viewport with whole cells. The returned function stops the renderer, disconnects its observer and listeners, clears the drawing buffers, and restores the canvas's original inline styles and hidden state.
 
 ## Options and layout
 
@@ -85,7 +100,8 @@ The counters sample once per second while the overlay is open. `FPS` counts upda
 | [`index.html`](index.html) | Demo markup and matrix configuration. |
 | [`css/base.css`](css/base.css) | Demo layout, typography, and matrix theme. |
 | [`css/binr_y.css`](css/binr_y.css) | Default matrix colors for reuse. |
-| [`js/binr_y.js`](js/binr_y.js) | Canvas renderer and debug controls. |
-| [`js/binr_y.classic.js`](js/binr_y.classic.js) | Generated browser script used by the local demo. |
+| [`js/binr_y.js`](js/binr_y.js) | Design module with interactive layout controls and performance counters. |
+| [`js/binr_y.raw.js`](js/binr_y.raw.js) | Production module. |
+| [`js/binr_y.classic.js`](js/binr_y.classic.js) | Generated design script used by the local demo. |
 
 The demo uses the classic bundle so `index.html` works from a local file. After editing `js/binr_y.js`, regenerate that bundle with `node scripts/build-classic.mjs`. Update the version and build number in the module header using the Luxembourg date in `YY.MMDD` format.
