@@ -4,34 +4,23 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 
-	<title>alto_6 - Private Network and Infrastructure</title>
-	<meta name="description" content="alto_6 is a private network and infrastructure project maintained by Pascal Walers.">
-	<link rel="canonical" href="https://alto-6.net/">
-
-	<link rel="me" title="pakal" href="https://pakal.org/">
-	<link rel="me" title="alto_6" href="https://alto-6.net/">
-	<link rel="me" title="Github" href="https://github.com/walers-net">
-	<link rel="me" title="LinkedIn" href="https://www.linkedin.com/in/pascal-walers/">
-
-	<meta name="format-detection" content="telephone=no, date=no">
-
-	<link rel="icon" href="./favicon.ico" sizes="48x48">
-	<link rel="icon" type="image/svg+xml" href="./favicon/favicon.svg">
-	<link rel="apple-touch-icon" href="./favicon/apple-touch-icon.png">
+	<title>binr_y - Pascal Walers</title>
+	<meta name="description" content="binr_y is a canvas animation that turns text into a binary matrix.">
 
 	<link rel="stylesheet" href="./css/binr_y.css">
-	<link rel="stylesheet" href="./css/alto_6.css">
+	<link rel="stylesheet" href="./css/base.css">
 
 	<script type="module">
 		import { startBinry } from './js/binr_y.js';
 
 		const canvas = document.getElementById('binr_y');
 		if (canvas) {
+			await document.fonts.load('400 16px "JetBrains Mono"', '01').catch(() => {});
 			startBinry(canvas, {
 				mode: 'sized',
 				width: '100%',
 				height: '90%',
-				message: 'alto_6 - Private Network and Infrastructure by Pascal Walers - Luxembourg',
+				message: 'binr_y by Pascal Walers',
 				cellSize: 17,
 				edgeRows: 15,
 			});
@@ -40,13 +29,12 @@
 </head>
 <body>
 	<canvas id="binr_y" class="binr_y" aria-hidden="true" hidden></canvas>
-	<main class="alto_6-banner">
-		<img src="./images/alto_6.png" width="1122" height="165" alt="alto_6">
-		<h1>Private Network and Infrastructure</h1>
+	<main class="banner">
+		<h1>binr_y</h1>
 	</main>
 
 	<footer>
-		<a href="https://alto-6.net/time/">a Stratum 2</a>
+		[<a href="https://pascal.walers.net" target="_blank" rel="noopener">Pascal Walers</a>]
 	</footer>
 </body>
 </html>

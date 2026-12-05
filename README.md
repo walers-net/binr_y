@@ -2,8 +2,6 @@
 
 [`binr_y.js`](js/binr_y.js) is a browser ES module that renders a binary matrix on a 2D canvas. It cycles through the UTF-8 bytes of a message, reading each byte from its most significant bit to its least significant bit. Each new cell pairs the next bit with a randomly chosen shade. On each tick, the module refreshes a random sample of cells or shifts the grid by one cell along each axis where the mouse has moved far enough.
 
-![Binr_y matrix behind the Alto-6 homepage banner](images/binr_y-screenshot.png)
-
 Update the version and build number manually in the `binr_y.js` banner. The version uses the Luxembourg date in `YY.MMDD` format, as in `Version: 26.1205 (37)`.
 
 ## Starting the matrix
@@ -13,11 +11,11 @@ Serve this directory with any static HTTP server. For a local preview, run `pyth
 Serve `binr_y.js` over HTTP(S) with a JavaScript MIME type and import `startBinry` from a module script. Pass an existing canvas element and an optional options object. Use `aria-hidden="true"` when the canvas is decorative.
 
 ```html
-<link rel="stylesheet" href="/css/binr_y.css">
+<link rel="stylesheet" href="./css/binr_y.css">
 <canvas id="binr_y" class="binr_y" aria-hidden="true" hidden></canvas>
 
 <script type="module">
-  import { startBinry } from '/js/binr_y.js';
+  import { startBinry } from './js/binr_y.js';
 
   const canvas = document.getElementById('binr_y');
   const stop = startBinry(canvas);
@@ -59,6 +57,8 @@ Copy [binr_y.js](js/binr_y.js) and [binr_y.css](css/binr_y.css) to reuse the mat
 
 Use one to eight CSS colors separated by `|` for the palette. The module reads the theme when it starts. Explicit `background` and `shades` options take precedence, and built-in defaults allow the module to run without the stylesheet.
 
+Set `--binr-y-font-family` on the canvas to style the matrix digits and debug overlay. The default is `monospace`. When using a web font, load it before calling `startBinry` so the first draw uses the intended glyphs. The demo uses locally hosted JetBrains Mono under the [SIL Open Font License](fonts/OFL.txt).
+
 `startBinry(canvas, options)` returns a cleanup function. Calling it cancels scheduled frames and animations, removes event listeners, disconnects the resize observer, clears the drawing buffers, restores the canvas's original inline styles and hidden state, and removes `is-ready`. The parent's original isolation style is restored when its last matrix stops.
 
 ## Options
@@ -70,14 +70,14 @@ Use one to eight CSS colors separated by `|` for the palette. The module reads t
 | `height` | `'480px'` | Positive height in CSS pixels or as a percentage of the viewport height. |
 | `x` | Centered | Offset from the left in CSS pixels or as a percentage of the viewport width. |
 | `y` | Centered | Offset from the top in CSS pixels or as a percentage of the viewport height. |
-| `message` | `'This is binr_y by Pascal Walers (https://pascal.walers.ner)'` | Optional text to encode. Omit it to use the default. An empty string uses `'0'`. |
+| `message` | `'This is binr_y by Pascal Walers (https://pascal.walers.net)'` | Optional text to encode. Omit it to use the default. An empty string uses `'0'`. |
 | `cellSize` | `16` | Character size, cell side length, and mouse movement threshold in CSS pixels. Accepted range is 12 to 48. |
 | `edgeRows` | `0` | Number of rows to dissolve at each edge, capped at half the grid height rounded down so the bands never overlap. Pass a non-negative integer. Zero disables the effect. |
 | `shades` | Black at 40%, 30%, 20%, and 10% opacity | Pass one to eight CSS colors to replace the default palette. Translucent colors are blended onto the opaque background when the tiles are built. |
 | `background` | `'#e4e4de'` | Opaque canvas background color. Pass the page's background color to blend the canvas into a themed page. |
 | `scroll` | `true` | Allow mouse movement to shift the grid. Set to `false` to disable shifting while keeping random updates active. |
 
-`followPointer` is accepted as an alias when `scroll` is omitted. The homepage requests full viewport width and 95% of viewport height in sized mode and centers the result. It uses 17 px cells, enables mouse scrolling, requests up to 15 rows of fade per edge, and defines its four shades in `css/alto_6.css`. At each edge, fewer and fainter cells remain visible. Adjacent cells can trade places to animate the dissolve while keeping each row's density constant. With reduced motion enabled, the pattern stays still.
+`followPointer` is accepted as an alias when `scroll` is omitted. The homepage requests full viewport width and 90% of viewport height in sized mode and centers the result. It uses 17 px cells, enables mouse scrolling, requests up to 15 rows of fade per edge, and defines its four shades in `css/base.css`. At each edge, fewer and fainter cells remain visible. Adjacent cells can trade places to animate the dissolve while keeping each row's density constant. With reduced motion enabled, the pattern stays still.
 
 ## Layout rules and limits
 
@@ -85,7 +85,7 @@ The viewport is the visible browser area measured in CSS pixels. In `sized` mode
 
 On each axis, the requested length rounds **up** to a whole number of cells. If that would exceed the viewport, the largest whole-cell length that fits takes precedence. An axis becomes zero when the viewport is too small to fit one cell or when the debug controls shrink it to zero. The matrix draws only when both dimensions are positive.
 
-For example, with a **1280 × 800 CSS-pixel viewport** and **17 CSS-pixel cells**, the homepage requests `100%` width and `95%` height. The width is capped at **1275 px** (75 cells), and the height rounds up from **760 px** to **765 px** (45 cells). The centered rectangle starts **2.5 px** from the left and **17.5 px** from the top.
+For example, with a **1280 × 800 CSS-pixel viewport** and **17 CSS-pixel cells**, the homepage requests `100%` width and `90%` height. The width is capped at **1275 px** (75 cells), and the height rounds up from **720 px** to **731 px** (43 cells). The centered rectangle starts **2.5 px** from the left and **34.5 px** from the top.
 
 Centering uses the final, rounded size on each axis with an omitted coordinate. An explicit `x` or `y` is applied from the corresponding viewport edge. Negative offsets and debug movement can place part of the matrix outside the viewport. The viewport cap applies to dimensions.
 

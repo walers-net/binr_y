@@ -103,7 +103,7 @@ export function startBinry(canvas, {
 	height: displayHeight = DEFAULT_HEIGHT,
 	x,
 	y,
-	message = 'This is binr_y by Pascal Walers (https://pascal.walers.ner)',
+	message = 'This is binr_y by Pascal Walers (https://pascal.walers.net)',
 	cellSize = 16,
 	edgeRows = 0,
 	shades,
@@ -133,9 +133,11 @@ export function startBinry(canvas, {
 	let widthOffset = 0;
 	let heightOffset = 0;
 
-	// Explicit options take precedence over the canvas theme and built-in defaults.
+	const theme = getComputedStyle(canvas);
+	const fontFamily = theme.getPropertyValue('--binr-y-font-family').trim() || 'monospace';
+
+	// Explicit colors take precedence over the canvas theme and built-in defaults.
 	if (shades === undefined || background === undefined) {
-		const theme = getComputedStyle(canvas);
 		if (shades === undefined) {
 			const palette = theme.getPropertyValue('--binr-y-shades').trim();
 			shades = palette ? palette.split('|').map(color => color.trim()) : DEFAULT_SHADES;
@@ -226,7 +228,7 @@ export function startBinry(canvas, {
 
 		atlasContext.fillStyle = background;
 		atlasContext.fillRect(0, 0, atlas.width, atlas.height);
-		atlasContext.font = `${pixelCellHeight}px monospace`;
+		atlasContext.font = `${pixelCellHeight}px ${fontFamily}`;
 		atlasContext.textAlign = 'center';
 		atlasContext.textBaseline = 'top';
 
@@ -616,6 +618,7 @@ export function startBinry(canvas, {
 	function toggleDebug() {
 		if (!debug) {
 			debug = openDebugPanel(canvas, {
+				fontFamily,
 				sized, scroll, cellSize, edgeRows: edgeMask?.count ?? 0, sampling: canAnimate(),
 			});
 			return;
@@ -846,7 +849,7 @@ export function startBinry(canvas, {
 	};
 }
 
-function openDebugPanel(canvas, { sized, scroll, cellSize, edgeRows, sampling }) {
+function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, edgeRows, sampling }) {
 	const panel = document.createElement('pre');
 	Object.assign(panel.style, {
 		position: 'fixed',
@@ -860,7 +863,7 @@ function openDebugPanel(canvas, { sized, scroll, cellSize, edgeRows, sampling })
 		borderRadius: '5px',
 		background: '#000',
 		color: '#fff',
-		font: '13px/1.4 monospace',
+		font: `13px/1.4 ${fontFamily}`,
 		textShadow: 'none',
 		whiteSpace: 'pre-wrap',
 		overflowWrap: 'anywhere',
