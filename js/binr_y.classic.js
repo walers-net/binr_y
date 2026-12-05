@@ -4,7 +4,7 @@ const Binry = (() => {
 
 /*!
  * binr_y
- * Version: 26.1205 (38)
+ * Version: 26.1205 (39)
  *
  * Author: Pascal Walers
  * website: https://pascal.walers.net/
@@ -141,14 +141,12 @@ function startBinry(canvas, {
 	const fontFamily = theme.getPropertyValue('--binr-y-font-family').trim() || 'monospace';
 
 	// Explicit colors take precedence over the canvas theme and built-in defaults.
-	if (shades === undefined || background === undefined) {
-		if (shades === undefined) {
-			const palette = theme.getPropertyValue('--binr-y-shades').trim();
-			shades = palette ? palette.split('|').map(color => color.trim()) : DEFAULT_SHADES;
-		}
-		if (background === undefined) {
-			background = theme.getPropertyValue('--binr-y-background').trim() || DEFAULT_BACKGROUND;
-		}
+	if (shades === undefined) {
+		const palette = theme.getPropertyValue('--binr-y-shades').trim();
+		shades = palette ? palette.split('|').map(color => color.trim()) : DEFAULT_SHADES;
+	}
+	if (background === undefined) {
+		background = theme.getPropertyValue('--binr-y-background').trim() || DEFAULT_BACKGROUND;
 	}
 
 	if (!Array.isArray(shades) || shades.length < 1 || shades.length > 8) {
@@ -186,6 +184,7 @@ function startBinry(canvas, {
 	let layoutHeight = 0;
 	let bitmapWidth = 0;
 	let bitmapHeight = 0;
+	let pixelCellHeight = 0;
 	let tileWidth = 0;
 	let tileHeight = 0;
 	let columns = 0;
@@ -223,10 +222,6 @@ function startBinry(canvas, {
 	}
 
 	function buildAtlas() {
-		const pixelCellWidth = cellSize * bitmapWidth / layoutWidth;
-		const pixelCellHeight = cellSize * bitmapHeight / layoutHeight;
-		tileWidth = Math.ceil(pixelCellWidth);
-		tileHeight = Math.ceil(pixelCellHeight);
 		atlas.width = tileWidth * shades.length * 2;
 		atlas.height = tileHeight;
 
@@ -289,7 +284,7 @@ function startBinry(canvas, {
 		nextEdgeUpdate = now + EDGE_UPDATE_INTERVAL;
 
 		// Swap adjacent visible and hidden cells to keep each row's density constant.
-		edgeMask.bands.forEach(({ visible }, row) => {
+		edgeMask.bands.forEach(({ visible, opacity }, row) => {
 			const left = Math.floor(Math.random() * (columns - 1));
 			const right = left + 1;
 			const leftVisible = isEdgeCellVisible(visible, left);
@@ -301,7 +296,9 @@ function startBinry(canvas, {
 			visible[right >>> 3] ^= 1 << (right & 7);
 
 			clearCell(disappearing, row);
-			drawCell(appearing, row, readCell(row * columns + appearing));
+			context.globalAlpha = opacity;
+			drawTile(appearing, row, readCell(row * columns + appearing));
+			context.globalAlpha = 1;
 			debug?.markFrame();
 		});
 	}
@@ -324,11 +321,11 @@ function startBinry(canvas, {
 		);
 	}
 
-	function drawCell(column, row, value, clearTile = false) {
+	function drawCell(column, row, value) {
 		const band = edgeMask?.bands[row];
 		if (band) {
 			if (!isEdgeCellVisible(band.visible, column)) return false;
-			if (clearTile) clearCell(column, row);
+			clearCell(column, row);
 			context.globalAlpha = band.opacity;
 		}
 		drawTile(column, row, value);
@@ -399,7 +396,9 @@ function startBinry(canvas, {
 		columns = Math.round(layoutWidth / cellSize);
 		rows = Math.round(layoutHeight / cellSize);
 		const pixelCellWidth = cellSize * bitmapWidth / layoutWidth;
-		const pixelCellHeight = cellSize * bitmapHeight / layoutHeight;
+		pixelCellHeight = cellSize * bitmapHeight / layoutHeight;
+		tileWidth = Math.ceil(pixelCellWidth);
+		tileHeight = Math.ceil(pixelCellHeight);
 
 		// Cache shared bitmap boundaries so drawing never rounds each cell separately.
 		columnEdges = Uint32Array.from(
@@ -508,7 +507,7 @@ function startBinry(canvas, {
 		if (((packed >>> shift) & 15) === value) return;
 
 		cells[byteIndex] = (packed & ~(15 << shift)) | (value << shift);
-		if (drawCell(column, row, value, true)) debug?.markFrame();
+		if (drawCell(column, row, value)) debug?.markFrame();
 	}
 
 	function updateGrid() {
@@ -567,7 +566,7 @@ function startBinry(canvas, {
 	}
 
 	function syncVisibility(redraw = false) {
-		updateEdgeMask();
+		if (redraw || !cellCount) updateEdgeMask();
 
 		// Free both drawing surfaces while hidden. Keep the grid and edge mask.
 		if (document.hidden) {

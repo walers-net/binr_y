@@ -1,6 +1,6 @@
 /*!
  * binr_y (raw)
- * Version: 26.1205 (38)
+ * Version: 26.1205 (39)
  *
  * Author: Pascal Walers
  * website: https://pascal.walers.net/
@@ -14,10 +14,8 @@ const DEFAULT_SHADES = [
 	'rgb(0 0 0 / 20%)',
 	'rgb(0 0 0 / 10%)',
 ];
-const FOCUSED_RATE = 60;
-const UNFOCUSED_RATE = 30;
-const FOCUSED_PERIOD = 1000 / FOCUSED_RATE;
-const UNFOCUSED_PERIOD = 1000 / UNFOCUSED_RATE;
+const FOCUSED_PERIOD = 1000 / 60;
+const UNFOCUSED_PERIOD = 1000 / 30;
 const FRAME_TOLERANCE = 0.5;
 const MAX_PIXELS = 1_500_000;
 const UPDATE_RATIO = 0.05;
@@ -73,14 +71,10 @@ function parseLayoutLength(value, name, minimum) {
 	return amount;
 }
 
-function viewportLength(amount, percent, limit) {
-	return Math.min(limit, percent ? limit * amount / 100 : amount);
-}
-
-function gridLength(requested, limit, cellSize) {
-	const requestedCells = Math.ceil(Math.max(0, requested) / cellSize);
+function gridLength(amount, percent, limit, cellSize) {
+	const requested = percent ? limit * amount / 100 : amount;
 	const fittingCells = Math.floor(limit / cellSize);
-	return Math.min(requestedCells, fittingCells) * cellSize;
+	return Math.min(Math.ceil(requested / cellSize), fittingCells) * cellSize;
 }
 
 // Start an independent renderer and return its cleanup function.
@@ -115,14 +109,12 @@ export function startBinry(canvas, {
 	const fontFamily = theme.getPropertyValue('--binr-y-font-family').trim() || 'monospace';
 
 	// Explicit colors take precedence over the canvas theme and built-in defaults.
-	if (shades === undefined || background === undefined) {
-		if (shades === undefined) {
-			const palette = theme.getPropertyValue('--binr-y-shades').trim();
-			shades = palette ? palette.split('|').map(color => color.trim()) : DEFAULT_SHADES;
-		}
-		if (background === undefined) {
-			background = theme.getPropertyValue('--binr-y-background').trim() || DEFAULT_BACKGROUND;
-		}
+	if (shades === undefined) {
+		const palette = theme.getPropertyValue('--binr-y-shades').trim();
+		shades = palette ? palette.split('|').map(color => color.trim()) : DEFAULT_SHADES;
+	}
+	if (background === undefined) {
+		background = theme.getPropertyValue('--binr-y-background').trim() || DEFAULT_BACKGROUND;
 	}
 
 	if (!Array.isArray(shades) || shades.length < 1 || shades.length > 8) {
@@ -160,6 +152,7 @@ export function startBinry(canvas, {
 	let layoutHeight = 0;
 	let bitmapWidth = 0;
 	let bitmapHeight = 0;
+	let pixelCellHeight = 0;
 	let tileWidth = 0;
 	let tileHeight = 0;
 	let columns = 0;
@@ -195,10 +188,6 @@ export function startBinry(canvas, {
 	}
 
 	function buildAtlas() {
-		const pixelCellWidth = cellSize * bitmapWidth / layoutWidth;
-		const pixelCellHeight = cellSize * bitmapHeight / layoutHeight;
-		tileWidth = Math.ceil(pixelCellWidth);
-		tileHeight = Math.ceil(pixelCellHeight);
 		atlas.width = tileWidth * shades.length * 2;
 		atlas.height = tileHeight;
 
@@ -222,8 +211,6 @@ export function startBinry(canvas, {
 			edgeMask = undefined;
 			return;
 		}
-		if (edgeMask?.count === count && edgeMask.columns === columns && edgeMask.rows === rows) return;
-
 		// Start with a repeatable pattern whose density increases inward.
 		const bands = [];
 		for (let distance = 0; distance < count; distance++) {
@@ -244,7 +231,7 @@ export function startBinry(canvas, {
 				bands[row] = { visible, opacity };
 			}
 		}
-		edgeMask = { count, columns, rows, bands };
+		edgeMask = bands;
 		nextEdgeUpdate = 0;
 	}
 
@@ -260,7 +247,7 @@ export function startBinry(canvas, {
 		nextEdgeUpdate = now + EDGE_UPDATE_INTERVAL;
 
 		// Swap adjacent visible and hidden cells to keep each row's density constant.
-		edgeMask.bands.forEach(({ visible }, row) => {
+		edgeMask.forEach(({ visible, opacity }, row) => {
 			const left = Math.floor(Math.random() * (columns - 1));
 			const right = left + 1;
 			const leftVisible = isEdgeCellVisible(visible, left);
@@ -272,7 +259,9 @@ export function startBinry(canvas, {
 			visible[right >>> 3] ^= 1 << (right & 7);
 
 			clearCell(disappearing, row);
-			drawCell(appearing, row, readCell(row * columns + appearing));
+			context.globalAlpha = opacity;
+			drawTile(appearing, row, readCell(row * columns + appearing));
+			context.globalAlpha = 1;
 		});
 	}
 
@@ -294,11 +283,11 @@ export function startBinry(canvas, {
 		);
 	}
 
-	function drawCell(column, row, value, clearTile = false) {
-		const band = edgeMask?.bands[row];
+	function drawCell(column, row, value) {
+		const band = edgeMask?.[row];
 		if (band) {
 			if (!isEdgeCellVisible(band.visible, column)) return;
-			if (clearTile) clearCell(column, row);
+			clearCell(column, row);
 			context.globalAlpha = band.opacity;
 		}
 		drawTile(column, row, value);
@@ -310,7 +299,7 @@ export function startBinry(canvas, {
 		context.fillRect(0, 0, canvas.width, canvas.height);
 
 		for (let row = 0; row < rows; row++) {
-			const band = edgeMask?.bands[row];
+			const band = edgeMask?.[row];
 			const rowStart = row * columns;
 			// A full redraw clears the canvas once and shares opacity across each edge row.
 			if (band) context.globalAlpha = band.opacity;
@@ -341,11 +330,11 @@ export function startBinry(canvas, {
 		layoutWidth = nextWidth;
 		layoutHeight = nextHeight;
 		if (!layoutWidth || !layoutHeight) {
-			canvas.width = 0;
-			canvas.height = 0;
+			canvas.width = canvas.height = 0;
 			columns = rows = cellCount = 0;
 			cells = new Uint8Array();
 			columnEdges = rowEdges = undefined;
+			edgeMask = undefined;
 			atlas.width = atlas.height = 0;
 			syncVisibility();
 			return;
@@ -362,8 +351,11 @@ export function startBinry(canvas, {
 		// Layout snaps both axes to whole cells. Account for fractional CSS pixel rounding.
 		columns = Math.round(layoutWidth / cellSize);
 		rows = Math.round(layoutHeight / cellSize);
+		if (columns !== previousColumns || rows !== previousRows) updateEdgeMask();
 		const pixelCellWidth = cellSize * bitmapWidth / layoutWidth;
-		const pixelCellHeight = cellSize * bitmapHeight / layoutHeight;
+		pixelCellHeight = cellSize * bitmapHeight / layoutHeight;
+		tileWidth = Math.ceil(pixelCellWidth);
+		tileHeight = Math.ceil(pixelCellHeight);
 
 		// Cache shared bitmap boundaries so drawing never rounds each cell separately.
 		columnEdges = Uint32Array.from(
@@ -446,7 +438,7 @@ export function startBinry(canvas, {
 		if (((packed >>> shift) & 15) === value) return;
 
 		cells[byteIndex] = (packed & ~(15 << shift)) | (value << shift);
-		drawCell(column, row, value, true);
+		drawCell(column, row, value);
 	}
 
 	function updateGrid() {
@@ -504,8 +496,6 @@ export function startBinry(canvas, {
 	}
 
 	function syncVisibility(redraw = false) {
-		updateEdgeMask();
-
 		// Free both drawing surfaces while hidden. Keep the grid and edge mask.
 		if (document.hidden) {
 			appearAnimation?.cancel();
@@ -558,10 +548,8 @@ export function startBinry(canvas, {
 
 	function applyLayout() {
 		const { clientWidth, clientHeight } = document.documentElement;
-		const requestedWidth = sized ? viewportLength(sizedWidth, widthIsPercent, clientWidth) : clientWidth;
-		const requestedHeight = sized ? viewportLength(sizedHeight, heightIsPercent, clientHeight) : clientHeight;
-		const width = `${gridLength(requestedWidth, clientWidth, cellSize)}px`;
-		const height = `${gridLength(requestedHeight, clientHeight, cellSize)}px`;
+		const width = `${gridLength(sized ? sizedWidth : clientWidth, widthIsPercent, clientWidth, cellSize)}px`;
+		const height = `${gridLength(sized ? sizedHeight : clientHeight, heightIsPercent, clientHeight, cellSize)}px`;
 		const sizeChanged = canvas.style.getPropertyValue('width') !== width
 			|| canvas.style.getPropertyValue('height') !== height;
 		const before = sizeChanged && ready && !document.hidden && !motion.matches && canvas.animate
