@@ -104,4 +104,5 @@ The counters sample once per second while the overlay is open. `FPS` counts upda
 | [`js/binr_y.raw.js`](js/binr_y.raw.js) | Production module. |
 | [`js/binr_y.classic.js`](js/binr_y.classic.js) | Generated design script used by the local demo. |
 
-The demo uses the classic bundle so `index.html` works from a local file. After editing `js/binr_y.js`, regenerate that bundle with `node scripts/build-classic.mjs`. Update the version and build number in the module header using the Luxembourg date in `YY.MMDD` format.
+The demo uses the classic bundle so `index.html` works from a local file. Run `node scripts/build-classic.mjs` to regenerate the bundle during development.
+
