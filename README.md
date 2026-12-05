@@ -2,17 +2,9 @@
 
 [`binr_y.js`](js/binr_y.js) is a browser ES module that renders a binary matrix on a 2D canvas. It cycles through the UTF-8 bytes of a message, reading each byte from its most significant bit to its least significant bit. Each new cell pairs the next bit with a randomly chosen shade. On each tick, the module refreshes a random sample of cells or shifts the grid by one cell along each axis where the mouse has moved far enough.
 
-## Run the demo
-
 ![binr_y demo with a red title over the binary matrix](docs/demo.png)
 
-Open `index.html` directly in a browser to run the demo over `file://`. The demo uses a prebuilt classic script and needs no server or build step. You can also serve the project directory over HTTP.
-
-```sh
-python3 -m http.server 8000
-```
-
-Open <http://localhost:8000/>. Move the mouse to shift the matrix or press `d` to open the debug overlay. The demo loads JetBrains Mono from local files and uses it for the title, signature, matrix digits, and overlay.
+## Project files
 
 | File | Role |
 | --- | --- |
