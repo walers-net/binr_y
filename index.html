@@ -10,22 +10,7 @@
 	<link rel="stylesheet" href="./css/binr_y.css">
 	<link rel="stylesheet" href="./css/base.css">
 
-	<script type="module">
-		import { startBinry } from './js/binr_y.js';
-
-		const canvas = document.getElementById('binr_y');
-		if (canvas) {
-			await document.fonts.load('400 16px "JetBrains Mono"', '01').catch(() => {});
-			startBinry(canvas, {
-				mode: 'sized',
-				width: '100%',
-				height: '90%',
-				message: 'binr_y by Pascal Walers',
-				cellSize: 17,
-				edgeRows: 15,
-			});
-		}
-	</script>
+	<script defer src="./js/binr_y.classic.js"></script>
 </head>
 <body>
 	<canvas id="binr_y" class="binr_y" aria-hidden="true" hidden></canvas>
@@ -36,5 +21,19 @@
 	<footer>
 		[<a href="https://pascal.walers.net" target="_blank" rel="noopener">Pascal Walers</a>]
 	</footer>
+	<script>
+		document.addEventListener('DOMContentLoaded', async () => {
+			const canvas = document.getElementById('binr_y');
+			await document.fonts?.load('400 16px "JetBrains Mono"', '01').catch(() => {});
+			Binry.startBinry(canvas, {
+				mode: 'sized',
+				width: '100%',
+				height: '90%',
+				message: 'binr_y by Pascal Walers',
+				cellSize: 17,
+				edgeRows: 15,
+			});
+		}, { once: true });
+	</script>
 </body>
 </html>
