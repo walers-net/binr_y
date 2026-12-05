@@ -44,53 +44,13 @@ The default mode fills the viewport with whole cells. For a smaller centered mat
 
 In sized mode, percentages use the viewport width or height. Each dimension rounds up to a whole cell, capped at the largest whole-cell size that fits. An omitted `x` or `y` centers the rounded rectangle on that axis. Explicit offsets are measured from the left or top and may extend outside the viewport. In fullscreen mode, the rounded grid starts at the top-left and the sized layout settings are ignored. If either viewport dimension is too small for one cell, the matrix stops drawing.
 
-The demo requests 100% width and 90% height with 17 px cells. At a 1280 × 800 CSS-pixel viewport, the centered canvas measures 1275 × 731 px and starts at x=2.5 px, y=34.5 px.
+The demo requests 100% width and 90% height with 17 px cells and a dissolve of up to 16 rows at each edge. At a 1280 × 800 CSS-pixel viewport, the centered canvas measures 1275 × 731 px and starts at x=2.5 px, y=34.5 px.
 
 ## Theme and fonts
 
-Load your stylesheet after `binr_y.css`. Set `--binr-y-background` to an opaque color and `--binr-y-shades` to one to eight CSS colors separated by `|`. Explicit `background` and `shades` options take precedence. Set `--binr-y-font-family` on the canvas to style the digits and debug overlay. Its default is `monospace`.
+The demo uses the browser's generic `monospace` family for page text, matrix digits, and the debug overlay. You can open it offline with the fonts already available on your system.
 
-### JetBrains Mono
-
-Copy [Regular](fonts/JetBrainsMono-Regular.woff2), [Bold](fonts/JetBrainsMono-Bold.woff2), and the [license](fonts/OFL.txt) to `fonts/`. The following URLs are relative to a stylesheet in `css/`. The root declaration applies the font to page text, and the canvas property applies it to the matrix and overlay.
-
-```css
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('../fonts/JetBrainsMono-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('../fonts/JetBrainsMono-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-display: swap;
-}
-
-:root {
-  --page-font: 'JetBrains Mono', monospace;
-  font-family: var(--page-font);
-}
-
-.binr_y {
-  --binr-y-font-family: var(--page-font);
-}
-```
-
-3. In the module script from the embedding example, load the regular font for `0` and `1` before initializing the canvas.
-
-```js
-await document.fonts.load('400 16px "JetBrains Mono"', '01').catch(() => {});
-const stop = startBinry(canvas);
-```
-
-The renderer pre-renders the digits into tiles. Load the regular font before calling `startBinry` so the first draw uses JetBrains Mono. The generic monospace fallback is available if loading fails.
-
-### Font license
-
-JetBrains Mono Regular and Bold are copyright © 2020 The JetBrains Mono Project Authors and are distributed under the [SIL Open Font License 1.1](fonts/OFL.txt). The license permits embedding and redistribution with software, including commercial projects. Keep the copyright notice and full license with redistributed font files. The fonts remain under the OFL and may only be sold as part of a bundle.
+To customize an embedded matrix, load your stylesheet after `binr_y.css`. Set `--binr-y-background` to an opaque color and `--binr-y-shades` to one to eight CSS colors separated by `|`. Explicit `background` and `shades` options take precedence. Set `--binr-y-font-family` on the canvas to override `monospace` for the digits and debug overlay. If you use a web font, load it before calling `startBinry` so the renderer can use it when it builds the digit tiles.
 
 ## Debug controls
 

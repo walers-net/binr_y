@@ -22,9 +22,8 @@
 		[<a href="https://pascal.walers.net" target="_blank" rel="noopener">Pascal Walers</a>]
 	</footer>
 	<script>
-		document.addEventListener('DOMContentLoaded', async () => {
+		document.addEventListener('DOMContentLoaded', () => {
 			const canvas = document.getElementById('binr_y');
-			await document.fonts?.load('400 16px "JetBrains Mono"', '01').catch(() => {});
 			Binry.startBinry(canvas, {
 				mode: 'sized',
 				width: '100%',
