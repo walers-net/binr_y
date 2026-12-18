@@ -6,13 +6,9 @@ binr_y is a browser script that turns a text message into an animated binary mat
 
 ## Preview and embed
 
-Open [index.html](index.html) directly in a browser or serve the project over HTTP(S).
+Open [index.html](index.html) directly in a browser or serve it over HTTP(S). Press `d` to try the [debug controls](#debug-controls). Closing the overlay resets your changes, so copy any settings you want to keep into the startup options.
 
-The single [renderer script](js/binr_y.js) includes the debug controls. Press `d` to adjust the layout. Record your settings before closing the overlay, which restores the original values. Use the width and height beside the resize shortcuts for sized mode.
-
-Replace named ES module imports with the script tag below and call `Binry.startBinry`. If you used the classic bundle, only the script filename changes. The debug shortcut is available in embedded pages too.
-
-Copy [`binr_y.js`](js/binr_y.js) and [`binr_y.css`](css/binr_y.css) into your project. Place the canvas inside the element whose content should appear in front of it. Use `aria-hidden="true"` for a decorative canvas.
+To embed the demo, copy [`css/binr_y.css`](css/binr_y.css) and [`js/binr_y.js`](js/binr_y.js) into your project. Load the stylesheet in the document head. Place the decorative canvas inside the element whose content should appear in front of it, then load the script after the canvas.
 
 ```html
 <link rel="stylesheet" href="./css/binr_y.css">
@@ -23,18 +19,20 @@ Copy [`binr_y.js`](js/binr_y.js) and [`binr_y.css`](css/binr_y.css) into your pr
   const canvas = document.getElementById('binr_y');
   const stop = Binry.startBinry(canvas, {
     mode: 'sized',
-    width: '60%',
-    height: '50%',
+    width: '100%',
+    height: '90%',
+    message: 'binr_y by Pascal Walers',
     cellSize: 17,
-    edgeRows: 8,
-    scroll: false,
+    edgeRows: { top: 16, bottom: 16 },
   });
 
   // Call stop() before removing or reinitializing the canvas.
 </script>
 ```
 
-The example centers the matrix on both axes. With no options, the renderer fills the viewport with whole cells. The returned function stops the renderer, disconnects its observer and listeners, clears the drawing buffers, and restores the canvas's original inline styles and hidden state.
+The example centers the matrix and fades only the top and bottom edges. The `id` lets the example find the canvas. You can use any unique ID or pass a canvas reference directly. Keep `class="binr_y"` on each canvas so the stylesheet applies.
+
+With no options, the renderer fills the viewport with whole cells. The returned function stops the renderer, disconnects its observer and listeners, clears the drawing buffers, and restores the canvas's original inline styles and hidden state.
 
 ## Options and layout
 
@@ -56,15 +54,57 @@ The example centers the matrix on both axes. With no options, the renderer fills
 
 In sized mode, percentages use the viewport width or height. Each dimension rounds up to a whole cell, capped at the largest whole-cell size that fits. An omitted `x` or `y` centers the rounded rectangle on that axis. Explicit offsets are measured from the left or top and may extend outside the viewport. In fullscreen mode, the rounded grid starts at the top-left and the sized layout settings are ignored. If either viewport dimension is too small for one cell, the matrix stops drawing.
 
-The demo requests 100% width and 90% height with 17 px cells. The demo starts with a 16-cell fade and dissolve along the top and bottom only. At a 1280 × 800 CSS-pixel viewport, the centered canvas measures 1275 × 731 px and starts at x=2.5 px, y=34.5 px.
+At a 1280 × 800 CSS-pixel viewport, the example above produces a 1275 × 731 px canvas starting at x=2.5 px, y=34.5 px.
+
+## Canvas styling and layout
+
+### Properties controlled by CSS
+
+The renderer leaves these properties to [`css/binr_y.css`](css/binr_y.css). Override them in a stylesheet loaded afterward. The `.binr_y` class applies to every matrix. Use an ID such as `#binr_y` to target one canvas.
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `position` | `fixed` | Anchors the canvas to the viewport, which the renderer uses for layout calculations. |
+| `z-index` | `-1` | Places the canvas behind the parent’s content. JavaScript isolates the parent’s stacking context while the renderer runs. |
+| `right`, `bottom` | `auto` | Leaves placement to the top and left coordinates calculated by the renderer. |
+| `display` | `block` | Removes the inline baseline gap. The `.binr_y[hidden]` rule switches it to `none` while the HTML `hidden` attribute is present. |
+| `pointer-events` | `none` | Lets clicks and taps reach the page beneath the canvas. |
+
+### Properties controlled by JavaScript
+
+| Property or behavior | How to control it |
+| --- | --- |
+| Inline `width`, `height`, `left` and `top` | Use the [layout options](#options-and-layout) or debug controls. The renderer recalculates the rectangle on resize. |
+| `hidden` attribute and inline `visibility` | Startup removes `hidden` for measurement and keeps the canvas invisible until the first draw. Calling `stop()` restores the original state. |
+| Bitmap resolution and digit size | The renderer sets the canvas pixel dimensions. Use `cellSize` to change the grid and digit size. |
+| Fade-in and resize transitions | The renderer animates these changes when supported and respects reduced motion. |
 
 ## Theme and fonts
 
-Load `binr_y.css` and apply `.binr_y` to each canvas for fixed positioning, stacking and pointer handling. JavaScript controls dimensions, coordinates and visibility during startup. The former demo palette is now the default. To retain the previous contrast, set `--binr-y-shades: rgb(0 0 0 / 40%) | rgb(0 0 0 / 30%) | rgb(0 0 0 / 20%) | rgb(0 0 0 / 10%);` on the canvas.
+JavaScript reads the following CSS values to draw the matrix and style the debug overlay. Standard CSS `color` and `background-color` do not recolor the pixels drawn inside the canvas.
 
-The demo uses the browser's generic `monospace` family for page text, matrix digits, and the debug overlay. You can open it offline with the fonts already available on your system.
+Load your overrides after `binr_y.css` and before starting the renderer. For example, this restores the darker palette used before build 44.
 
-To customize an embedded matrix, load your stylesheet after `binr_y.css`. Set `--binr-y-background` to an opaque color and `--binr-y-shades` to one to eight CSS colors separated by `|`. Explicit `background` and `shades` options take precedence. The renderer reads the canvas’s computed `font-family` when building the digit tiles. Set it in `css/binr_y.css` (default `monospace`). The cell size determines the digit size. Use `--binr-y-font-family` for the debug overlay only.
+```css
+.binr_y {
+  --binr-y-shades: rgb(0 0 0 / 40%) | rgb(0 0 0 / 30%) | rgb(0 0 0 / 20%) | rgb(0 0 0 / 10%);
+}
+```
+
+| CSS property | What it controls |
+| --- | --- |
+| `--binr-y-background` | Opaque canvas color. Match the page background to blend the edges into the page. |
+| `--binr-y-shades` | One to eight digit colors separated by `\|`. |
+| `font-family` | Matrix digits. Defaults to `monospace`. The `cellSize` option sets the digit size. |
+| `--binr-y-font-family` | Debug overlay only. Defaults to `monospace`. |
+
+Explicit `background` and `shades` options override the CSS colors. Restart the renderer to pick up new color values.
+
+### Upgrading to build 44
+
+- Load the updated stylesheet alongside the script. Fixed positioning, stacking and pointer handling moved from JavaScript to `.binr_y`.
+- Remove `data-demo` from the canvas. The lighter demo palette is now the default. If your page uses a different background, set `--binr-y-background` explicitly.
+- For older module or classic bundle integrations, use the single script and `Binry.startBinry` call shown above. The script includes the debug controls.
 
 ## Debug controls
 
