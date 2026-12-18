@@ -3,7 +3,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1218 (44)
+ * @version v26.1218 (45)
  */
 
 const Binry = (() => {
@@ -286,40 +286,43 @@ function startBinry(canvas, {
 		const horizontal = depth.top || depth.bottom ? [] : null;
 		const vertical = depth.left || depth.right ? [] : null;
 		const swaps = [];
-		function addBand(bands, index, length, distance, id, depth) {
+		function addBand(bands, index, distance, id, limit) {
 			// Bands are built from both ends inward, so the nearest edge wins.
 			if (bands[index]) return;
-			const coverage = (distance + 0.5) / depth;
+			// Horizontal bands own ties. Generate only the span this band owns.
+			const side = bands === vertical;
+			const inset = distance + (side ? 1 : 0);
+			const start = Math.min(inset, side ? depth.top : depth.left);
+			const end = (side ? rows : columns) - Math.min(inset, side ? depth.bottom : depth.right);
+			if (start >= end) return;
+			const length = end - start;
+			const coverage = (distance + 0.5) / limit;
 			const cutoff = coverage * 0x100000000;
 			const salt = Math.imul(id, 0x85ebca6b);
 			const visible = new Uint8Array(Math.ceil(length / 8));
 			for (let i = 0; i < length; i++) {
-				const seed = Math.imul(i + 1, 0x9e3779b1) ^ salt;
+				const seed = Math.imul(start + i + 1, 0x9e3779b1) ^ salt;
 				if ((Math.imul(seed ^ (seed >>> 16), 0x7feb352d) >>> 0) < cutoff) {
 					visible[i >>> 3] |= 1 << (i & 7);
 				}
 			}
-			bands[index] = { visible, distance, opacity: 0.65 + 0.35 * coverage };
+			bands[index] = { visible, index, side, start, length, opacity: 0.65 + 0.35 * coverage };
 		}
 
 		for (let d = 0; d < Math.max(depth.top, depth.bottom); d++) {
-			if (d < depth.top) addBand(horizontal, d, columns, d, 2 * d + 1, depth.top);
-			if (d < depth.bottom) addBand(horizontal, rows - 1 - d, columns, d, 2 * d + 2, depth.bottom);
+			if (d < depth.top) addBand(horizontal, d, d, 2 * d + 1, depth.top);
+			if (d < depth.bottom) addBand(horizontal, rows - 1 - d, d, 2 * d + 2, depth.bottom);
 		}
 		for (let d = 0; d < Math.max(depth.left, depth.right); d++) {
-			if (d < depth.left) addBand(vertical, d, rows, d, -2 * d - 1, depth.left);
-			if (d < depth.right) addBand(vertical, columns - 1 - d, rows, d, -2 * d - 2, depth.right);
+			if (d < depth.left) addBand(vertical, d, d, -2 * d - 1, depth.left);
+			if (d < depth.right) addBand(vertical, columns - 1 - d, d, -2 * d - 2, depth.right);
 		}
-		// Cache only swappable spans. Horizontal bands own ties at corners.
-		function addSwap({ visible, distance }, index, side) {
-			const inset = distance + (side ? 1 : 0);
-			const start = Math.min(inset, side ? depth.top : depth.left);
-			const end = Math.min(inset, side ? depth.bottom : depth.right);
-			const length = (side ? rows : columns) - start - end;
-			if (length >= 2) swaps.push({ visible, index, side, start, length });
+		// Keep row then column order so seeded swaps use the same random sequence.
+		function addSwap(band) {
+			if (band.length >= 2) swaps.push(band);
 		}
-		horizontal?.forEach((band, row) => addSwap(band, row, false));
-		vertical?.forEach((band, column) => addSwap(band, column, true));
+		horizontal?.forEach(addSwap);
+		vertical?.forEach(addSwap);
 		edgeMask = { depth, columns, rows, horizontal, vertical, swaps };
 		nextEdgeUpdate = 0;
 	}
@@ -334,13 +337,13 @@ function startBinry(canvas, {
 		nextEdgeUpdate = now + EDGE_UPDATE_INTERVAL;
 
 		for (const { visible, index, side, start, length } of edgeMask.swaps) {
-			const first = start + Math.floor(Math.random() * (length - 1));
+			const first = Math.floor(Math.random() * (length - 1));
 			if (isEdgeCellVisible(visible, first) === isEdgeCellVisible(visible, first + 1)) continue;
 
 			for (let i = first; i <= first + 1; i++) {
 				visible[i >>> 3] ^= 1 << (i & 7);
-				const column = side ? index : i;
-				const row = side ? i : index;
+				const column = side ? index : start + i;
+				const row = side ? start + i : index;
 				if (!drawCell(column, row, readCell(row * columns + column))) clearCell(column, row);
 			}
 		}
@@ -367,12 +370,14 @@ function startBinry(canvas, {
 	}
 
 	function drawCell(column, row, value, cleared = false) {
-		const horizontal = edgeMask?.horizontal?.[row];
-		const vertical = edgeMask?.vertical?.[column];
-		const side = vertical && (!horizontal || vertical.distance < horizontal.distance);
-		const band = side ? vertical : horizontal;
+		let band = edgeMask?.horizontal?.[row];
+		let offset = column;
+		if (!band || column < band.start || column >= band.start + band.length) {
+			band = edgeMask?.vertical?.[column];
+			offset = row;
+		}
 		if (band) {
-			if (!isEdgeCellVisible(band.visible, side ? row : column)) return false;
+			if (!isEdgeCellVisible(band.visible, offset - band.start)) return false;
 			if (!cleared) clearCell(column, row);
 			context.globalAlpha = band.opacity;
 		}
