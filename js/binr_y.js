@@ -3,7 +3,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1218 (42)
+ * @version v26.1218 (43)
  */
 
 const Binry = (() => {
@@ -23,6 +23,7 @@ const FRAME_TOLERANCE = 0.5;
 const MAX_PIXELS = 1_500_000;
 const UPDATE_RATIO = 0.05;
 const SCROLL_INTERVAL = 96;
+const STRIP_ROWS = 4;
 const EDGE_NAMES = ['top', 'right', 'bottom', 'left'];
 const ALL_EDGES = new Set(EDGE_NAMES);
 const NO_FADE = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -216,6 +217,8 @@ function startBinry(canvas, {
 	let columnEdges;
 	let rowEdges;
 	let cells = new Uint8Array();
+	let origin = 0;
+	let strip;
 	let cellCount = 0;
 	let updatesPerTick = 0;
 	let bitIndex = 0;
@@ -372,8 +375,8 @@ function startBinry(canvas, {
 	}
 
 	function drawCell(column, row, value, cleared = false) {
-		const horizontal = edgeMask.horizontal?.[row];
-		const vertical = edgeMask.vertical?.[column];
+		const horizontal = edgeMask?.horizontal?.[row];
+		const vertical = edgeMask?.vertical?.[column];
 		const side = vertical && (!horizontal || vertical.distance < horizontal.distance);
 		const band = side ? vertical : horizontal;
 		if (band) {
@@ -401,11 +404,22 @@ function startBinry(canvas, {
 	}
 
 	// Each nibble stores a digit in its low bit and a shade in the next three bits.
-	function readCell(index, buffer = cells) {
+	// One circular offset suffices: every wrapped boundary cell is replaced.
+	function physicalIndex(index) {
+		const slot = index + origin;
+		return slot < cellCount ? slot : slot - cellCount;
+	}
+
+	function unpack(buffer, index) {
 		return (buffer[index >>> 1] >>> ((index & 1) << 2)) & 15;
 	}
 
+	function readCell(index) {
+		return unpack(cells, physicalIndex(index));
+	}
+
 	function writeCell(index, value) {
+		index = physicalIndex(index);
 		const byte = index >>> 1;
 		const shift = (index & 1) << 2;
 
@@ -422,6 +436,7 @@ function startBinry(canvas, {
 	}
 
 	function rebuildGrid(preserveCells = false) {
+		strip = undefined;
 		if (!layoutWidth || !layoutHeight) {
 			canvas.width = 0;
 			canvas.height = 0;
@@ -438,6 +453,9 @@ function startBinry(canvas, {
 		bitmapWidth = Math.max(1, Math.floor(layoutWidth * scale));
 		bitmapHeight = Math.max(1, Math.floor(layoutHeight * scale));
 
+		const previousOrigin = origin;
+		const previousCount = cellCount;
+		origin = 0;
 		const previousCells = cells;
 		const previousColumns = columns;
 		const previousRows = preserveCells ? rows : 0;
@@ -471,7 +489,7 @@ function startBinry(canvas, {
 			const previousRowStart = row * previousColumns;
 			for (let column = 0; column < columns; column++) {
 				const value = row < previousRows && column < previousColumns
-					? readCell(previousRowStart + column, previousCells)
+					? unpack(previousCells, (previousOrigin + previousRowStart + column) % previousCount)
 					: nextCell();
 				writeCell(rowStart + column, value);
 			}
@@ -526,30 +544,123 @@ function startBinry(canvas, {
 		if (shiftX) originX = x;
 		if (shiftY) originY = y;
 
-		// Walk backwards on moving axes so the source cells are still intact.
-		const rowStep = shiftY > 0 ? -1 : 1;
-		const columnStep = shiftX > 0 ? -1 : 1;
-		const rowStart = shiftY > 0 ? rows - 1 : 0;
-		const columnStart = shiftX > 0 ? columns - 1 : 0;
+		origin = (origin - shiftY * columns - shiftX + 2 * cellCount) % cellCount;
 
-		for (let row = rowStart; row >= 0 && row < rows; row += rowStep) {
-			const sourceRow = row - shiftY;
-			const targetRowStart = row * columns;
-			const sourceRowStart = sourceRow * columns;
-			const sourceRowInside = sourceRow >= 0 && sourceRow < rows;
-
-			for (let column = columnStart; column >= 0 && column < columns; column += columnStep) {
-				const sourceColumn = column - shiftX;
-				const inside = sourceRowInside && sourceColumn >= 0 && sourceColumn < columns;
-				const value = inside ? readCell(sourceRowStart + sourceColumn) : nextCell();
-				updateCell(targetRowStart + column, column, row, value);
+		// Preserve the original traversal order for UTF-8 bits and random shades.
+		const newRow = shiftY > 0 ? 0 : rows - 1;
+		const newColumn = shiftX > 0 ? 0 : columns - 1;
+		if (shiftX) {
+			for (let i = 0; i < rows; i++) {
+				const row = shiftY > 0 ? rows - 1 - i : i;
+				if (!shiftY || row !== newRow) writeCell(row * columns + newColumn, nextCell());
+			}
+		}
+		if (shiftY) {
+			for (let i = 0; i < columns; i++) {
+				const column = shiftX > 0 ? columns - 1 - i : i;
+				writeCell(newRow * columns + column, nextCell());
 			}
 		}
 
+		paintShift(shiftX, shiftY);
 		return true;
 	}
 
+	// Scaled grids alternate between two pixel widths and heights. Copying their
+	// canvas would accumulate rounding errors, so batch exact tiles into strips.
+	function createStrip() {
+		const image = context.createImageData(bitmapWidth, tileHeight * STRIP_ROWS);
+		const pixels = new Uint32Array(image.data.buffer);
+		const surface = document.createElement('canvas');
+		surface.width = atlas.width;
+		surface.height = tileHeight;
+		const paint = surface.getContext('2d', { alpha: false, willReadFrequently: true });
+		if (!paint) return null;
+		const variants = [];
+		function tiles(width, height) {
+			const key = (tileWidth - width) * 2 + tileHeight - height;
+			if (!variants[key]) {
+				for (let i = 0; i < shades.length * 2; i++) {
+					paint.drawImage(atlas, i * tileWidth, 0, tileWidth, tileHeight, i * width, 0, width, height);
+				}
+				const data = new Uint32Array(paint.getImageData(0, 0, surface.width, height).data.buffer);
+				variants[key] = Array.from({ length: shades.length * 2 }, (_, value) =>
+					Array.from({ length: height }, (_, y) => {
+						const start = y * surface.width + value * width;
+						return data.subarray(start, start + width);
+					}));
+			}
+			return variants[key];
+		}
+		return { image, pixels, tiles };
+	}
+
+	function paintShift(dx, dy) {
+		// The mask stays fixed on screen. Only copy overlapping opaque cells.
+		const { top, bottom, left, right } = edgeMask?.depth ?? NO_FADE;
+		const uniform = (!dx || bitmapWidth % columns === 0) && (!dy || bitmapHeight % rows === 0);
+		const x0 = left + (uniform && dx > 0 ? 1 : 0);
+		const x1 = columns - right - (uniform && dx < 0 ? 1 : 0);
+		const y0 = top + (uniform && dy > 0 ? 1 : 0);
+		const y1 = rows - bottom - (uniform && dy < 0 ? 1 : 0);
+		if (x0 >= x1 || y0 >= y1 || bitmapWidth < columns || bitmapHeight < rows) {
+			drawGrid();
+			return;
+		}
+		if (uniform) {
+			const w = columnEdges[x1] - columnEdges[x0];
+			const h = rowEdges[y1] - rowEdges[y0];
+			context.drawImage(canvas, columnEdges[x0 - dx], rowEdges[y0 - dy], w, h,
+				columnEdges[x0], rowEdges[y0], w, h);
+		} else {
+			if (strip === undefined) strip = createStrip();
+			if (!strip) {
+				drawGrid();
+				return;
+			}
+			paintStrips(x0, y0, x1, y1);
+		}
+		awaitingFirstTile = false;
+		for (let row = 0; row < rows; row++) {
+			if (row < y0 || row >= y1) {
+				paintSpan(row, 0, columns);
+			} else {
+				paintSpan(row, 0, x0);
+				paintSpan(row, x1, columns);
+			}
+		}
+	}
+
+	function paintSpan(row, start, end) {
+		for (let col = start; col < end; col++) {
+			drawCell(col, row, readCell(row * columns + col));
+		}
+	}
+
+	function paintStrips(x0, y0, x1, y1) {
+		const { pixels, image, tiles } = strip;
+		let startY = rowEdges[y0];
+		for (let row = y0; row < y1; row++) {
+			const height = rowEdges[row + 1] - rowEdges[row];
+			for (let col = x0; col < x1; col++) {
+				const width = columnEdges[col + 1] - columnEdges[col];
+				const lines = tiles(width, height)[readCell(row * columns + col)];
+				let dst = (rowEdges[row] - startY) * bitmapWidth + columnEdges[col];
+				for (let y = 0; y < height; y++) {
+					pixels.set(lines[y], dst);
+					dst += bitmapWidth;
+				}
+			}
+			if ((row - y0 + 1) % STRIP_ROWS === 0 || row + 1 === y1) {
+				context.putImageData(image, 0, startY, columnEdges[x0], 0,
+					columnEdges[x1] - columnEdges[x0], rowEdges[row + 1] - startY);
+				startY = rowEdges[row + 1];
+			}
+		}
+	}
+
 	function updateCell(index, column, row, value) {
+		index = physicalIndex(index);
 		const byteIndex = index >>> 1;
 		const shift = (index & 1) << 2;
 		const packed = cells[byteIndex];
@@ -636,6 +747,7 @@ function startBinry(canvas, {
 
 		// Free both drawing surfaces while hidden. Keep the grid and edge mask.
 		if (document.hidden) {
+			strip = undefined;
 			appearAnimation?.cancel();
 			resizeAnimation?.cancel();
 			if (canvas.width || canvas.height) canvas.width = canvas.height = 0;
@@ -940,6 +1052,7 @@ function startBinry(canvas, {
 		resizeAnimation?.cancel();
 		debug?.close();
 		debug = undefined;
+		strip = undefined;
 		canvas.hidden = initiallyHidden;
 		canvas.classList.remove('is-ready');
 		canvas.width = canvas.height = atlas.width = atlas.height = 0;
