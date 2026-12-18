@@ -4,8 +4,6 @@ binr_y is a browser script that turns a text message into an animated binary mat
 
 ![Red binr_y title over an animated grid of binary digits fading at the top and bottom](docs/demo.gif)
 
-[View the static preview](docs/demo.png)
-
 ## Preview and embed
 
 Open [index.html](index.html) directly in a browser or serve the project over HTTP(S).
