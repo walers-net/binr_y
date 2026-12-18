@@ -3,17 +3,17 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1218 (43)
+ * @version v26.1218 (44)
  */
 
 const Binry = (() => {
 'use strict';
 
 const DEFAULT_SHADES = [
-	'rgb(0 0 0 / 40%)',
-	'rgb(0 0 0 / 30%)',
-	'rgb(0 0 0 / 20%)',
-	'rgb(0 0 0 / 10%)',
+	'rgb(0 0 0 / 24%)',
+	'rgb(0 0 0 / 16%)',
+	'rgb(0 0 0 / 12%)',
+	'rgb(0 0 0 / 6%)',
 ];
 const FOCUSED_RATE = 60;
 const UNFOCUSED_RATE = 30;
@@ -33,15 +33,7 @@ const MAX_CELL_SIZE = 48;
 const DEFAULT_WIDTH = '640px';
 const DEFAULT_HEIGHT = '480px';
 const DEFAULT_BACKGROUND = '#e4e4de';
-const CANVAS_STYLES = {
-	position: 'fixed',
-	'z-index': '-1',
-	right: 'auto',
-	bottom: 'auto',
-	visibility: 'hidden',
-	'pointer-events': 'none',
-};
-const CANVAS_STYLE_PROPERTIES = [...Object.keys(CANVAS_STYLES), 'top', 'left', 'width', 'height'];
+const CANVAS_STYLE_PROPERTIES = ['visibility', 'top', 'left', 'width', 'height'];
 const stackingParents = new WeakMap();
 
 function isolateParent(parent) {
@@ -1033,10 +1025,7 @@ function startBinry(canvas, {
 
 	syncPointerListeners();
 
-	for (const [property, value] of Object.entries(CANVAS_STYLES)) {
-		canvas.style.setProperty(property, value);
-	}
-
+	canvas.style.setProperty('visibility', 'hidden');
 	applyLayout();
 	canvas.hidden = false;
 	observer.observe(canvas);

@@ -48,7 +48,7 @@ The example centers the matrix on both axes. With no options, the renderer fills
 | `message` | `'This is binr_y by Pascal Walers (https://pascal.walers.net)'` | Optional text to encode. Omit it to use the default. An empty string uses `'0'`. |
 | `cellSize` | `16` | Character size, cell side length, and mouse movement threshold in CSS pixels. Accepted range is 12 to 48. |
 | `edgeRows` | `0` | Omit `edgeRows` to skip fade setup, mask calculations and edge animation. Pass one depth for all four sides or set each side separately, for example `edgeRows: { top: 8, right: 4, bottom: 16, left: -1 }`. Omitted sides and sides set to `undefined` stay off until individually enabled. Use `-1` to follow the full grid height for top and bottom or width for left and right as the window resizes. Numeric depths are capped separately on each axis. Overlaps use the nearest selected edge. Zero skips mask generation and animation for that edge. Adjusting all edges leaves zero-depth sides off. |
-| `shades` | Black at 40%, 30%, 20%, and 10% opacity | Pass one to eight CSS colors to replace the default palette. Translucent colors are blended onto the opaque background when the tiles are built. |
+| `shades` | Black at 24%, 16%, 12%, and 6% opacity | Pass one to eight CSS colors to replace the default palette. Translucent colors are blended onto the opaque background when the tiles are built. |
 | `background` | `'#e4e4de'` | Opaque canvas background color. Pass the page's background color to blend the canvas into a themed page. |
 | `scroll` | `true` | Allow mouse movement to shift the grid. Set to `false` to disable shifting while keeping random updates active. |
 
@@ -59,6 +59,8 @@ In sized mode, percentages use the viewport width or height. Each dimension roun
 The demo requests 100% width and 90% height with 17 px cells. The demo starts with a 16-cell fade and dissolve along the top and bottom only. At a 1280 × 800 CSS-pixel viewport, the centered canvas measures 1275 × 731 px and starts at x=2.5 px, y=34.5 px.
 
 ## Theme and fonts
+
+Load `binr_y.css` and apply `.binr_y` to each canvas for fixed positioning, stacking and pointer handling. JavaScript controls dimensions, coordinates and visibility during startup. The former demo palette is now the default. To retain the previous contrast, set `--binr-y-shades: rgb(0 0 0 / 40%) | rgb(0 0 0 / 30%) | rgb(0 0 0 / 20%) | rgb(0 0 0 / 10%);` on the canvas.
 
 The demo uses the browser's generic `monospace` family for page text, matrix digits, and the debug overlay. You can open it offline with the fonts already available on your system.
 
@@ -98,6 +100,6 @@ The renderer refreshes counters about once per second while the overlay is open,
 | --- | --- |
 | [`index.html`](index.html) | Demo markup and matrix configuration. |
 | [`css/base.css`](css/base.css) | Demo layout and page typography. |
-| [`css/binr_y.css`](css/binr_y.css) | Matrix font, default colors and the `data-demo` palette. |
+| [`css/binr_y.css`](css/binr_y.css) | Canvas layout, matrix font and default colors. |
 | [`js/binr_y.js`](js/binr_y.js) | Renderer with interactive layout controls and performance counters. |
 
