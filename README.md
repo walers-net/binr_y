@@ -8,7 +8,7 @@ binr_y is a browser script that turns a text message into an animated binary mat
 
 Open [index.html](index.html) directly in a browser or serve the project over HTTP(S).
 
-The single [renderer script](js/binr_y.js) includes the debug controls. Press `d` to adjust the layout. Record your settings before closing the overlay, which restores the original values. Use the canvas's inline CSS width and height for sized mode, since the overlay reports bitmap dimensions.
+The single [renderer script](js/binr_y.js) includes the debug controls. Press `d` to adjust the layout. Record your settings before closing the overlay, which restores the original values. Use the width and height beside the resize shortcuts for sized mode.
 
 Replace named ES module imports with the script tag below and call `Binry.startBinry`. If you used the classic bundle, only the script filename changes. The debug shortcut is available in embedded pages too.
 
@@ -82,9 +82,9 @@ Press `d` to open the overlay. Press it again to close the overlay and restore t
 | Arrow keys | Move the canvas by 1 CSS pixel in sized mode. |
 | Shift + arrow | Move the canvas by 10 CSS pixels in sized mode. |
 
-Hold a movement, dimension, edge depth, or character-size key to repeat it. The overlay displays the bitmap dimensions, which can be smaller than the CSS layout dimensions when the pixel budget applies.
+Hold a movement, dimension, edge depth, or character-size key to repeat it. Width and height show CSS layout pixels. A separate bitmap line appears when the backing dimensions differ.
 
-The counters sample once per second while the overlay is open. `FPS` counts updates that draw, `u/s` counts all updates, and `ms/u` measures average synchronous update time. Sampling pauses when the tab is hidden, reduced motion is enabled, or the grid is empty.
+The renderer refreshes counters about once per second while the overlay is open, using the existing animation loop. `FPS` counts updates that draw, `u/s` counts all updates, and `ms/u` measures average synchronous update time. Sampling pauses when the tab is hidden, reduced motion is enabled, or the grid is empty.
 
 ## Rendering and lifecycle
 

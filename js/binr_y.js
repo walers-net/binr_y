@@ -3,7 +3,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1218 (40)
+ * @version v26.1218 (41)
  */
 
 const Binry = (() => {
@@ -232,6 +232,7 @@ function startBinry(canvas, {
 	let nextScrollAt = 0;
 
 	let debug;
+	let awaitingFirstTile = false;
 	let ready = false;
 	let appearAnimation;
 	let resizeAnimation;
@@ -347,7 +348,6 @@ function startBinry(canvas, {
 				const row = side ? i : index;
 				if (!drawCell(column, row, readCell(row * columns + column))) clearCell(column, row);
 			}
-			debug?.markFrame();
 		}
 	}
 
@@ -358,6 +358,8 @@ function startBinry(canvas, {
 	}
 
 	function drawTile(column, row, value) {
+		// Only the first tile drawn in a sampled update changes the FPS count.
+		if (awaitingFirstTile) awaitingFirstTile = false;
 		const left = columnEdges[column];
 		const top = rowEdges[row];
 		const width = columnEdges[column + 1] - left;
@@ -555,8 +557,7 @@ function startBinry(canvas, {
 
 		cells[byteIndex] = (packed & ~(15 << shift)) | (value << shift);
 		if (!edgeMask) drawTile(column, row, value);
-		else if (!drawCell(column, row, value)) return;
-		debug?.markFrame();
+		else drawCell(column, row, value);
 	}
 
 	function updateGrid() {
@@ -587,7 +588,9 @@ function startBinry(canvas, {
 	}
 
 	function syncAnimation() {
-		if (!canAnimate()) {
+		const active = canAnimate();
+		debug?.setSampling(active);
+		if (!active) {
 			stopAnimation();
 		} else if (animationFrame === undefined) {
 			animationFrame = requestAnimationFrame(renderFrame);
@@ -597,6 +600,7 @@ function startBinry(canvas, {
 	function renderFrame(now) {
 		animationFrame = undefined;
 		if (!canAnimate()) {
+			debug?.setSampling(false);
 			stopAnimation();
 			return;
 		}
@@ -607,8 +611,14 @@ function startBinry(canvas, {
 			const period = focused ? FOCUSED_PERIOD : UNFOCUSED_PERIOD;
 			// Keep the cadence anchored and skip missed frames without catching up.
 			nextFrameAt += (Math.floor((frameTime - nextFrameAt) / period) + 1) * period;
-			if (debug) debug.measureUpdate(updateGrid);
-			else updateGrid();
+			if (debug) {
+				awaitingFirstTile = true;
+				const start = performance.now();
+				updateGrid();
+				debug.recordUpdate(start, !awaitingFirstTile);
+			} else {
+				updateGrid();
+			}
 		}
 
 		animationFrame = requestAnimationFrame(renderFrame);
@@ -647,8 +657,7 @@ function startBinry(canvas, {
 			}
 		}
 
-		debug?.syncDimensions();
-		debug?.setSampling(canAnimate());
+		debug?.syncDimensions(layoutWidth, layoutHeight);
 		syncAnimation();
 	}
 
@@ -675,7 +684,7 @@ function startBinry(canvas, {
 	function toggleDebug() {
 		if (!debug) {
 			debug = openDebugPanel(canvas, {
-				fontFamily,
+				fontFamily, layoutWidth, layoutHeight,
 				sized, scroll, cellSize, editEdge, depth: visibleDepths(), sampling: canAnimate(),
 			});
 			return;
@@ -791,7 +800,6 @@ function startBinry(canvas, {
 			applyLayout();
 			resetPointer();
 			debug.setLayout(sized);
-			debug.restartSampling();
 			return;
 		}
 
@@ -892,7 +900,6 @@ function startBinry(canvas, {
 			appearAnimation?.cancel();
 			resizeAnimation?.cancel();
 		}
-		debug?.setSampling(canAnimate());
 		syncAnimation();
 	}, { signal });
 	const syncFocus = () => {
@@ -941,7 +948,7 @@ function startBinry(canvas, {
 	};
 }
 
-function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge, depth, sampling }) {
+function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, scroll, cellSize, editEdge, depth, sampling }) {
 	const panel = document.createElement('pre');
 	Object.assign(panel.style, {
 		position: 'fixed',
@@ -975,6 +982,14 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge,
 	const controlLine = (key, label) => `[${key}]`.padEnd(keyColumnWidth) + label;
 	const zeroMetrics = formatMetrics(0, 0, '0.00');
 	let positionFrame;
+	let previousDepth;
+	let previousTarget;
+	let previousDimensions;
+	let sampleStart;
+	let frames;
+	let updates;
+	let updateTime;
+	restartSampling();
 	setScroll(scroll);
 	setEdges(depth, editEdge);
 	setFontSize(cellSize);
@@ -985,14 +1000,14 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge,
 		targetLine,
 		'\n\n',
 		scrollLine,
-		'\n\n',
+		'\n',
 		edgesLine,
 		'\n\n',
 		modeLine,
 		'\n',
 		dimensionsLine,
 		positionLines,
-		'\n\n',
+		'\n',
 		fontLine,
 		'\n\n',
 		controlLine('D', 'Close debug menu'),
@@ -1001,7 +1016,13 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge,
 
 	// Keep the menu width stable as values change and fit small viewports.
 	let widest = 0;
+	let fitFrame;
+	function queueFit() {
+		if (fitFrame === undefined) fitFrame = requestAnimationFrame(fitPanel);
+	}
 	function fitPanel() {
+		if (fitFrame !== undefined) cancelAnimationFrame(fitFrame);
+		fitFrame = undefined;
 		const { clientWidth, clientHeight } = document.documentElement;
 		const { left, top } = panel.getBoundingClientRect();
 		const width = panel.offsetWidth;
@@ -1011,35 +1032,33 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge,
 			panel.style.minWidth = `${width}px`;
 		}
 		const scale = Math.min(1, (clientWidth - left - 8) / width, (clientHeight - top - 8) / height);
-		panel.style.transform = `scale(${Math.max(0, scale)})`;
+		const transform = `scale(${Math.max(0, scale)})`;
+		if (panel.style.transform !== transform) panel.style.transform = transform;
 	}
 	const panelObserver = new ResizeObserver(fitPanel);
 	panelObserver.observe(panel);
-	window.addEventListener('resize', fitPanel);
+	window.addEventListener('resize', queueFit);
 	fitPanel();
 
-	let timer;
-	let sampleStart;
-	let frames;
-	let updates;
-	let updateTime;
-	let frameDrawn;
-
-	function scheduleSample(now) {
+	// Sample on the renderer's clock so a paused grid needs no timer.
+	function resetSample(now) {
 		sampleStart = now;
 		frames = updates = updateTime = 0;
-		timer = setTimeout(sample, 1000);
 	}
 
-	function sample() {
+	function recordUpdate(start, drew) {
 		const now = performance.now();
-		const samplesPerSecond = 1000 / (now - sampleStart);
-		const fps = Math.round(frames * samplesPerSecond);
-		const updatesPerSecond = Math.round(updates * samplesPerSecond);
-		const average = updates ? (updateTime / updates).toFixed(2) : '—';
-		const metrics = formatMetrics(fps, updatesPerSecond, average);
+		if (drew) frames++;
+		updates++;
+		updateTime += now - start;
+		const elapsed = now - sampleStart;
+		if (elapsed < 1000) return;
+
+		const fps = Math.round(frames * 1000 / elapsed);
+		const rate = Math.round(updates * 1000 / elapsed);
+		const metrics = formatMetrics(fps, rate, (updateTime / updates).toFixed(2));
 		if (metricsLine.data !== metrics) metricsLine.data = metrics;
-		scheduleSample(now);
+		resetSample(now);
 	}
 
 	function formatMetrics(fps, updatesPerSecond, average) {
@@ -1051,6 +1070,10 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge,
 	}
 
 	function setEdges(values, target) {
+		if (target === previousTarget && previousDepth
+			&& EDGE_NAMES.every(name => previousDepth[name] === values[name])) return;
+		previousDepth = values;
+		previousTarget = target;
 		const active = EDGE_NAMES.some(name => values[name]);
 		edgesLine.data = controlLine('X', `Edge fade: ${active ? 'On' : 'Off'}`)
 			+ '\n' + controlLine('E', `Adjust: ${target}`)
@@ -1067,7 +1090,8 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge,
 		cancelPositionUpdate();
 		sized = isSized;
 		modeLine.data = controlLine('F', `Mode: ${isSized ? 'Sized' : 'Fullscreen'}`);
-		syncDimensions();
+		previousDimensions = undefined;
+		syncDimensions(layoutWidth, layoutHeight);
 		syncPosition(isSized);
 	}
 
@@ -1099,28 +1123,34 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge,
 		positionFrame = undefined;
 	}
 
-	function syncDimensions() {
-		const width = `Width: ${canvas.width}px`;
-		const height = `Height: ${canvas.height}px`;
-		const dimensions = sized
-			? controlLine('w/W', width) + '\n' + controlLine('h/H', height)
-			: labelIndent + width + '\n' + labelIndent + height;
+	function syncDimensions(width, height) {
+		const bitmapWidth = canvas.width;
+		const bitmapHeight = canvas.height;
+		if (previousDimensions && width === layoutWidth && height === layoutHeight
+			&& previousDimensions.width === bitmapWidth && previousDimensions.height === bitmapHeight) return;
+		layoutWidth = width;
+		layoutHeight = height;
+		previousDimensions = { width: bitmapWidth, height: bitmapHeight };
+		const widthText = `Width: ${width} px`;
+		const heightText = `Height: ${height} px`;
+		let dimensions = sized
+			? controlLine('w/W', widthText) + '\n' + controlLine('h/H', heightText)
+			: labelIndent + widthText + '\n' + labelIndent + heightText;
+		if (bitmapWidth !== width || bitmapHeight !== height) {
+			dimensions += `\n${labelIndent}Bitmap: ${bitmapWidth} × ${bitmapHeight} px`;
+		}
 		if (dimensionsLine.data !== dimensions) dimensionsLine.data = dimensions;
 	}
 
 	function restartSampling() {
-		clearTimeout(timer);
 		if (metricsLine.data !== zeroMetrics) metricsLine.data = zeroMetrics;
 		const focused = document.hasFocus();
 		const rate = focused ? FOCUSED_RATE : UNFOCUSED_RATE;
-		const target = `Target    ${rate} u/s (${focused ? 'focused' : 'unfocused'})`;
+		const target = sampling ? `Target    ${rate} u/s (${focused ? 'focused' : 'unfocused'})` : 'Target    Paused';
 		if (targetLine.data !== target) targetLine.data = target;
-		// With no animation ticks, leave the counters at zero and park the sampling timer.
-		if (sampling) scheduleSample(performance.now());
+		resetSample(performance.now());
 		if (document.hidden) cancelPositionUpdate();
 	}
-
-	restartSampling();
 
 	return {
 		setScroll,
@@ -1135,23 +1165,12 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge,
 			sampling = enabled;
 			restartSampling();
 		},
-		markFrame() {
-			frameDrawn = true;
-		},
-		measureUpdate(update) {
-			const started = performance.now();
-			frameDrawn = false;
-			update();
-			const duration = performance.now() - started;
-			if (frameDrawn) frames++;
-			updates++;
-			updateTime += duration;
-		},
+		recordUpdate,
 		close() {
-			clearTimeout(timer);
+			if (fitFrame !== undefined) cancelAnimationFrame(fitFrame);
 			cancelPositionUpdate();
 			panelObserver.disconnect();
-			window.removeEventListener('resize', fitPanel);
+			window.removeEventListener('resize', queueFit);
 			panel.remove();
 		},
 	};
