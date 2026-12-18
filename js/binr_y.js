@@ -1,12 +1,13 @@
-/*!
- * binr_y
- * Version: 26.1205 (39)
+/**
+ * @file binr_y — Real-time Canvas 2D animation of a binary matrix encoded from UTF-8 text.
  *
- * Author: Pascal Walers
- * website: https://pascal.walers.net/
- *
- * License: Not specified
+ * @author Pascal Walers
+ * @see https://pascal.walers.net
+ * @version v26.1218 (40)
  */
+
+const Binry = (() => {
+'use strict';
 
 const DEFAULT_SHADES = [
 	'rgb(0 0 0 / 40%)',
@@ -22,6 +23,9 @@ const FRAME_TOLERANCE = 0.5;
 const MAX_PIXELS = 1_500_000;
 const UPDATE_RATIO = 0.05;
 const SCROLL_INTERVAL = 96;
+const EDGE_NAMES = ['top', 'right', 'bottom', 'left'];
+const ALL_EDGES = new Set(EDGE_NAMES);
+const NO_FADE = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const EDGE_UPDATE_INTERVAL = 120;
 const MIN_CELL_SIZE = 12;
 const MAX_CELL_SIZE = 48;
@@ -96,8 +100,28 @@ function resizeOffset(length, offset, limit, step, cellSize) {
 	return next === current ? offset : next - base;
 }
 
+function parseEdgeDepths(edgeRows) {
+	const perEdge = edgeRows !== null && typeof edgeRows === 'object' && !Array.isArray(edgeRows);
+	if (perEdge && Object.keys(edgeRows).some(name => !EDGE_NAMES.includes(name))) {
+		throw new RangeError('Unknown edge in edgeRows');
+	}
+	const values = {};
+	for (const name of EDGE_NAMES) {
+		if (perEdge && (!Object.hasOwn(edgeRows, name) || edgeRows[name] === undefined)) {
+			values[name] = 0;
+			continue;
+		}
+		const value = perEdge ? edgeRows[name] : edgeRows;
+		if (!Number.isSafeInteger(value) || value < -1) {
+			throw new RangeError('Edge depths must be -1 or non-negative integers');
+		}
+		values[name] = value === -1 ? Infinity : value;
+	}
+	return EDGE_NAMES.some(name => values[name]) ? values : NO_FADE;
+}
+
 // Start an independent renderer and return its cleanup function.
-export function startBinry(canvas, {
+function startBinry(canvas, {
 	mode = 'fullscreen',
 	width: displayWidth = DEFAULT_WIDTH,
 	height: displayHeight = DEFAULT_HEIGHT,
@@ -119,8 +143,15 @@ export function startBinry(canvas, {
 	const initialScroll = scroll;
 	const initialCellSize = cellSize;
 	let sized = initialSized;
-	let selectedEdgeRows = edgeRows;
-	let activeEdgeRows = edgeRows;
+	const initialDepths = edgeRows === 0 ? NO_FADE : parseEdgeDepths(edgeRows);
+	let depths = initialDepths;
+	let muted = false;
+	let editEdge = 'all';
+	// Keep the debug selection separate so toggling a side preserves its depth.
+	const initialEdges = typeof edgeRows === 'object'
+		? new Set(EDGE_NAMES.filter(name => initialDepths[name] > 0))
+		: ALL_EDGES;
+	let enabledEdges = initialEdges;
 	let edgeMask;
 	let nextEdgeUpdate = 0;
 	// Keep valid options for the debug layout switch. Fullscreen can use defaults for invalid options.
@@ -150,9 +181,6 @@ export function startBinry(canvas, {
 	}
 	if (!Number.isFinite(cellSize) || cellSize < MIN_CELL_SIZE || cellSize > MAX_CELL_SIZE) {
 		throw new RangeError(`cellSize must be between ${MIN_CELL_SIZE} and ${MAX_CELL_SIZE} CSS pixels`);
-	}
-	if (!Number.isSafeInteger(edgeRows) || edgeRows < 0) {
-		throw new RangeError('edgeRows must be a non-negative integer');
 	}
 
 	shades = [...shades];
@@ -235,68 +263,92 @@ export function startBinry(canvas, {
 		}
 	}
 
+	function edgeLimit(name) {
+		return name === 'top' || name === 'bottom' ? rows : columns;
+	}
+
+	function visibleDepths() {
+		if (depths === NO_FADE || muted) return NO_FADE;
+		const values = {};
+		for (const name of EDGE_NAMES) {
+			values[name] = depths[name] && enabledEdges.has(name) ? Math.min(depths[name], edgeLimit(name)) : 0;
+		}
+		return values;
+	}
+
 	function updateEdgeMask() {
-		const count = Math.min(activeEdgeRows, Math.floor(rows / 2));
-		if (count !== (edgeMask?.count ?? 0)) debug?.setEdges(count);
-		if (!count) {
+		const depth = visibleDepths();
+		debug?.setEdges(depth, editEdge);
+		if (!EDGE_NAMES.some(name => depth[name])) {
 			edgeMask = undefined;
 			return;
 		}
-		if (edgeMask?.count === count && edgeMask.columns === columns && edgeMask.rows === rows) return;
+		if (edgeMask?.columns === columns && edgeMask.rows === rows
+			&& EDGE_NAMES.every(name => edgeMask.depth[name] === depth[name])) return;
 
 		// Start with a repeatable pattern whose density increases inward.
-		const bands = [];
-		for (let distance = 0; distance < count; distance++) {
-			const coverage = (distance + 0.5) / count;
+		const horizontal = depth.top || depth.bottom ? [] : null;
+		const vertical = depth.left || depth.right ? [] : null;
+		const swaps = [];
+		function addBand(bands, index, length, distance, id, depth) {
+			// Bands are built from both ends inward, so the nearest edge wins.
+			if (bands[index]) return;
+			const coverage = (distance + 0.5) / depth;
 			const cutoff = coverage * 0x100000000;
-			const opacity = 0.65 + 0.35 * coverage;
-			for (const edge of [1, 2]) {
-				const salt = Math.imul(distance * 2 + edge, 0x85ebca6b);
-				// One visibility bit per cell. Opacity is shared across the row.
-				const visible = new Uint8Array(Math.ceil(columns / 8));
-				for (let column = 0; column < columns; column++) {
-					const seed = Math.imul(column + 1, 0x9e3779b1) ^ salt;
-					if ((Math.imul(seed ^ (seed >>> 16), 0x7feb352d) >>> 0) < cutoff) {
-						visible[column >>> 3] |= 1 << (column & 7);
-					}
+			const salt = Math.imul(id, 0x85ebca6b);
+			const visible = new Uint8Array(Math.ceil(length / 8));
+			for (let i = 0; i < length; i++) {
+				const seed = Math.imul(i + 1, 0x9e3779b1) ^ salt;
+				if ((Math.imul(seed ^ (seed >>> 16), 0x7feb352d) >>> 0) < cutoff) {
+					visible[i >>> 3] |= 1 << (i & 7);
 				}
-				const row = edge === 1 ? distance : rows - 1 - distance;
-				bands[row] = { visible, opacity };
 			}
+			bands[index] = { visible, distance, opacity: 0.65 + 0.35 * coverage };
 		}
-		edgeMask = { count, columns, rows, bands };
+
+		for (let d = 0; d < Math.max(depth.top, depth.bottom); d++) {
+			if (d < depth.top) addBand(horizontal, d, columns, d, 2 * d + 1, depth.top);
+			if (d < depth.bottom) addBand(horizontal, rows - 1 - d, columns, d, 2 * d + 2, depth.bottom);
+		}
+		for (let d = 0; d < Math.max(depth.left, depth.right); d++) {
+			if (d < depth.left) addBand(vertical, d, rows, d, -2 * d - 1, depth.left);
+			if (d < depth.right) addBand(vertical, columns - 1 - d, rows, d, -2 * d - 2, depth.right);
+		}
+		// Cache only swappable spans. Horizontal bands own ties at corners.
+		function addSwap({ visible, distance }, index, side) {
+			const inset = distance + (side ? 1 : 0);
+			const start = Math.min(inset, side ? depth.top : depth.left);
+			const end = Math.min(inset, side ? depth.bottom : depth.right);
+			const length = (side ? rows : columns) - start - end;
+			if (length >= 2) swaps.push({ visible, index, side, start, length });
+		}
+		horizontal?.forEach((band, row) => addSwap(band, row, false));
+		vertical?.forEach((band, column) => addSwap(band, column, true));
+		edgeMask = { depth, columns, rows, horizontal, vertical, swaps };
 		nextEdgeUpdate = 0;
 	}
 
-	function isEdgeCellVisible(visible, column) {
-		return (visible[column >>> 3] & (1 << (column & 7))) !== 0;
+	function isEdgeCellVisible(visible, i) {
+		return (visible[i >>> 3] & (1 << (i & 7))) !== 0;
 	}
 
 	function animateEdges() {
-		if (!edgeMask || columns < 2) return;
-
 		const now = performance.now();
 		if (now < nextEdgeUpdate) return;
 		nextEdgeUpdate = now + EDGE_UPDATE_INTERVAL;
 
-		// Swap adjacent visible and hidden cells to keep each row's density constant.
-		edgeMask.bands.forEach(({ visible, opacity }, row) => {
-			const left = Math.floor(Math.random() * (columns - 1));
-			const right = left + 1;
-			const leftVisible = isEdgeCellVisible(visible, left);
-			if (leftVisible === isEdgeCellVisible(visible, right)) return;
+		for (const { visible, index, side, start, length } of edgeMask.swaps) {
+			const first = start + Math.floor(Math.random() * (length - 1));
+			if (isEdgeCellVisible(visible, first) === isEdgeCellVisible(visible, first + 1)) continue;
 
-			const disappearing = leftVisible ? left : right;
-			const appearing = leftVisible ? right : left;
-			visible[left >>> 3] ^= 1 << (left & 7);
-			visible[right >>> 3] ^= 1 << (right & 7);
-
-			clearCell(disappearing, row);
-			context.globalAlpha = opacity;
-			drawTile(appearing, row, readCell(row * columns + appearing));
-			context.globalAlpha = 1;
+			for (let i = first; i <= first + 1; i++) {
+				visible[i >>> 3] ^= 1 << (i & 7);
+				const column = side ? index : i;
+				const row = side ? i : index;
+				if (!drawCell(column, row, readCell(row * columns + column))) clearCell(column, row);
+			}
 			debug?.markFrame();
-		});
+		}
 	}
 
 	function clearCell(column, row) {
@@ -317,11 +369,14 @@ export function startBinry(canvas, {
 		);
 	}
 
-	function drawCell(column, row, value) {
-		const band = edgeMask?.bands[row];
+	function drawCell(column, row, value, cleared = false) {
+		const horizontal = edgeMask.horizontal?.[row];
+		const vertical = edgeMask.vertical?.[column];
+		const side = vertical && (!horizontal || vertical.distance < horizontal.distance);
+		const band = side ? vertical : horizontal;
 		if (band) {
-			if (!isEdgeCellVisible(band.visible, column)) return false;
-			clearCell(column, row);
+			if (!isEdgeCellVisible(band.visible, side ? row : column)) return false;
+			if (!cleared) clearCell(column, row);
 			context.globalAlpha = band.opacity;
 		}
 		drawTile(column, row, value);
@@ -334,16 +389,12 @@ export function startBinry(canvas, {
 		context.fillRect(0, 0, canvas.width, canvas.height);
 
 		for (let row = 0; row < rows; row++) {
-			const band = edgeMask?.bands[row];
 			const rowStart = row * columns;
-			// A full redraw clears the canvas once and shares opacity across each edge row.
-			if (band) context.globalAlpha = band.opacity;
 			for (let column = 0; column < columns; column++) {
-				if (!band || isEdgeCellVisible(band.visible, column)) {
-					drawTile(column, row, readCell(rowStart + column));
-				}
+				const value = readCell(rowStart + column);
+				if (edgeMask) drawCell(column, row, value, true);
+				else drawTile(column, row, value);
 			}
-			if (band) context.globalAlpha = 1;
 		}
 	}
 
@@ -503,11 +554,13 @@ export function startBinry(canvas, {
 		if (((packed >>> shift) & 15) === value) return;
 
 		cells[byteIndex] = (packed & ~(15 << shift)) | (value << shift);
-		if (drawCell(column, row, value)) debug?.markFrame();
+		if (!edgeMask) drawTile(column, row, value);
+		else if (!drawCell(column, row, value)) return;
+		debug?.markFrame();
 	}
 
 	function updateGrid() {
-		animateEdges();
+		if (edgeMask?.swaps.length) animateEdges();
 		if (scrollBinry()) return;
 
 		// Update a small sample instead of repainting the entire background.
@@ -562,7 +615,12 @@ export function startBinry(canvas, {
 	}
 
 	function syncVisibility(redraw = false) {
-		if (redraw || !cellCount) updateEdgeMask();
+		if (depths === NO_FADE || muted) {
+			edgeMask = undefined;
+			debug?.setEdges(NO_FADE, editEdge);
+		} else if (redraw || !cellCount) {
+			updateEdgeMask();
+		}
 
 		// Free both drawing surfaces while hidden. Keep the grid and edge mask.
 		if (document.hidden) {
@@ -618,7 +676,7 @@ export function startBinry(canvas, {
 		if (!debug) {
 			debug = openDebugPanel(canvas, {
 				fontFamily,
-				sized, scroll, cellSize, edgeRows: edgeMask?.count ?? 0, sampling: canAnimate(),
+				sized, scroll, cellSize, editEdge, depth: visibleDepths(), sampling: canAnimate(),
 			});
 			return;
 		}
@@ -639,9 +697,11 @@ export function startBinry(canvas, {
 			syncPointerListeners();
 		}
 		setCellSize(initialCellSize);
-		selectedEdgeRows = edgeRows;
-		if (activeEdgeRows !== edgeRows) {
-			activeEdgeRows = edgeRows;
+		editEdge = 'all';
+		if (depths !== initialDepths || enabledEdges !== initialEdges || muted) {
+			enabledEdges = initialEdges;
+			depths = initialDepths;
+			muted = false;
 			syncVisibility(true);
 		}
 	}
@@ -676,20 +736,53 @@ export function startBinry(canvas, {
 			return;
 		}
 
-		if (key === 'x' && selectedEdgeRows > 0) {
-			activeEdgeRows = activeEdgeRows ? 0 : selectedEdgeRows;
+		if (key === 'e') {
+			editEdge = EDGE_NAMES[EDGE_NAMES.indexOf(editEdge) + 1] ?? 'all';
+			debug.setEdges(visibleDepths(), editEdge);
+			return;
+		}
+
+		const edge = EDGE_NAMES.find(name => name[0] === key);
+		if (edge) {
+			enabledEdges = new Set(enabledEdges);
+			if (enabledEdges.has(edge) && depths[edge]) enabledEdges.delete(edge);
+			else {
+				enabledEdges.add(edge);
+				if (!depths[edge]) depths = { ...depths, [edge]: 16 };
+			}
+			syncVisibility(true);
+			return;
+		}
+
+		if (key === 'x') {
+			if (![...enabledEdges].some(name => depths[name])) {
+				depths = { ...depths };
+				for (const name of enabledEdges) depths[name] = 16;
+				muted = false;
+			} else {
+				muted = !muted;
+			}
 			syncVisibility(true);
 			return;
 		}
 
 		if (edgeKey) {
 			const step = key === '8' ? 1 : -1;
-			const current = edgeMask?.count ?? 0;
-			const count = Math.max(0, Math.min(Math.floor(rows / 2), current + step));
-			if (count !== current) {
-				selectedEdgeRows = activeEdgeRows = count;
-				syncVisibility(true);
+			const next = { ...depths };
+			for (const name of editEdge === 'all' ? enabledEdges : [editEdge]) {
+				if (editEdge === 'all' && !depths[name]) continue;
+				const limit = edgeLimit(name);
+				const current = Math.min(depths[name], limit);
+				const value = Math.max(0, Math.min(limit, current + step));
+				if (value !== current) next[name] = value;
 			}
+			if (editEdge === 'all' && ![...enabledEdges].some(name => next[name] !== depths[name])) return;
+			if (editEdge !== 'all' && next[editEdge] && !enabledEdges.has(editEdge)) {
+				enabledEdges = new Set(enabledEdges).add(editEdge);
+			}
+			depths = EDGE_NAMES.some(name => next[name]) ? next : NO_FADE;
+			muted = false;
+			syncVisibility(true);
 			return;
 		}
 
@@ -848,7 +941,7 @@ export function startBinry(canvas, {
 	};
 }
 
-function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, edgeRows, sampling }) {
+function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, editEdge, depth, sampling }) {
 	const panel = document.createElement('pre');
 	Object.assign(panel.style, {
 		position: 'fixed',
@@ -856,16 +949,16 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, edgeRows,
 		left: 'max(8px, env(safe-area-inset-left))',
 		zIndex: '2147483647',
 		boxSizing: 'border-box',
-		maxWidth: 'calc(100% - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)))',
+		width: 'max-content',
+		transformOrigin: 'top left',
 		margin: '0',
-		padding: '0.5rem',
+		padding: '8px',
 		borderRadius: '5px',
-		background: '#000',
+		background: 'rgb(0 0 0 / 80%)',
 		color: '#fff',
-		font: `13px/1.4 ${fontFamily}`,
+		font: `13px/18px ${fontFamily}`,
 		textShadow: 'none',
-		whiteSpace: 'pre-wrap',
-		overflowWrap: 'anywhere',
+		whiteSpace: 'pre',
 		fontVariantNumeric: 'tabular-nums',
 		pointerEvents: 'none',
 	});
@@ -883,7 +976,7 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, edgeRows,
 	const zeroMetrics = formatMetrics(0, 0, '0.00');
 	let positionFrame;
 	setScroll(scroll);
-	setEdges(edgeRows);
+	setEdges(depth, editEdge);
 	setFontSize(cellSize);
 	setLayout(sized);
 	panel.append(
@@ -901,8 +994,29 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, edgeRows,
 		positionLines,
 		'\n\n',
 		fontLine,
+		'\n\n',
+		controlLine('D', 'Close debug menu'),
 	);
 	document.body.append(panel);
+
+	// Keep the menu width stable as values change and fit small viewports.
+	let widest = 0;
+	function fitPanel() {
+		const { clientWidth, clientHeight } = document.documentElement;
+		const { left, top } = panel.getBoundingClientRect();
+		const width = panel.offsetWidth;
+		const height = panel.offsetHeight;
+		if (width > widest) {
+			widest = width;
+			panel.style.minWidth = `${width}px`;
+		}
+		const scale = Math.min(1, (clientWidth - left - 8) / width, (clientHeight - top - 8) / height);
+		panel.style.transform = `scale(${Math.max(0, scale)})`;
+	}
+	const panelObserver = new ResizeObserver(fitPanel);
+	panelObserver.observe(panel);
+	window.addEventListener('resize', fitPanel);
+	fitPanel();
 
 	let timer;
 	let sampleStart;
@@ -933,16 +1047,20 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, edgeRows,
 	}
 
 	function setScroll(enabled) {
-		scrollLine.data = controlLine('S', `Scroll: ${enabled ? 'ON' : 'OFF'}`);
+		scrollLine.data = controlLine('S', `Scroll: ${enabled ? 'On' : 'Off'}`);
 	}
 
-	function setEdges(count) {
-		edgesLine.data = controlLine('X', `Edge fade: ${count ? 'ON' : 'OFF'}`)
-			+ '\n' + controlLine('2/8', `Rows per edge: ${count}`);
+	function setEdges(values, target) {
+		const active = EDGE_NAMES.some(name => values[name]);
+		edgesLine.data = controlLine('X', `Edge fade: ${active ? 'On' : 'Off'}`)
+			+ '\n' + controlLine('E', `Adjust: ${target}`)
+			+ '\n' + controlLine('2/8', 'Cells −/+')
+			+ '\n' + controlLine('T/B', `Top: ${values.top || 'Off'}  Bottom: ${values.bottom || 'Off'}`)
+			+ '\n' + controlLine('L/R', `Left: ${values.left || 'Off'}  Right: ${values.right || 'Off'}`);
 	}
 
 	function setFontSize(size) {
-		fontLine.data = controlLine('M', `Font: ${size}px`);
+		fontLine.data = controlLine('m/M', `Font: ${size} px`);
 	}
 
 	function setLayout(isSized) {
@@ -995,7 +1113,7 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, edgeRows,
 		if (metricsLine.data !== zeroMetrics) metricsLine.data = zeroMetrics;
 		const focused = document.hasFocus();
 		const rate = focused ? FOCUSED_RATE : UNFOCUSED_RATE;
-		const target = `${focused ? 'Focus' : 'Unfocus'}: ${rate} u/s`;
+		const target = `Target    ${rate} u/s (${focused ? 'focused' : 'unfocused'})`;
 		if (targetLine.data !== target) targetLine.data = target;
 		// With no animation ticks, leave the counters at zero and park the sampling timer.
 		if (sampling) scheduleSample(performance.now());
@@ -1032,7 +1150,12 @@ function openDebugPanel(canvas, { fontFamily, sized, scroll, cellSize, edgeRows,
 		close() {
 			clearTimeout(timer);
 			cancelPositionUpdate();
+			panelObserver.disconnect();
+			window.removeEventListener('resize', fitPanel);
 			panel.remove();
 		},
 	};
 }
+
+return { startBinry };
+})();
