@@ -2,7 +2,9 @@
 
 binr_y is a browser script that turns a text message into an animated binary matrix on a 2D canvas. It cycles through the message's UTF-8 bytes from the most significant bit to the least significant bit. The animation refreshes cells at random and can shift the grid in response to mouse movement.
 
-![binr_y demo with a red title over the binary matrix](docs/demo.png)
+![Red binr_y title over an animated grid of binary digits fading at the top and bottom](docs/demo.gif)
+
+[View the static preview](docs/demo.png)
 
 ## Preview and embed
 
