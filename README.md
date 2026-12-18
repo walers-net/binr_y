@@ -62,7 +62,7 @@ The demo requests 100% width and 90% height with 17 px cells. The demo starts wi
 
 The demo uses the browser's generic `monospace` family for page text, matrix digits, and the debug overlay. You can open it offline with the fonts already available on your system.
 
-To customize an embedded matrix, load your stylesheet after `binr_y.css`. Set `--binr-y-background` to an opaque color and `--binr-y-shades` to one to eight CSS colors separated by `|`. Explicit `background` and `shades` options take precedence. Set `--binr-y-font-family` on the canvas to override `monospace` for the digits and debug overlay. If you use a web font, load it before calling `startBinry` so the renderer can use it when it builds the digit tiles.
+To customize an embedded matrix, load your stylesheet after `binr_y.css`. Set `--binr-y-background` to an opaque color and `--binr-y-shades` to one to eight CSS colors separated by `|`. Explicit `background` and `shades` options take precedence. The renderer reads the canvas’s computed `font-family` when building the digit tiles. Set it in `css/binr_y.css` (default `monospace`). The cell size determines the digit size. Use `--binr-y-font-family` for the debug overlay only.
 
 ## Debug controls
 
@@ -97,7 +97,7 @@ The renderer refreshes counters about once per second while the overlay is open,
 | File | Role |
 | --- | --- |
 | [`index.html`](index.html) | Demo markup and matrix configuration. |
-| [`css/base.css`](css/base.css) | Demo layout, typography, and matrix theme. |
-| [`css/binr_y.css`](css/binr_y.css) | Default matrix colors for reuse. |
+| [`css/base.css`](css/base.css) | Demo layout and page typography. |
+| [`css/binr_y.css`](css/binr_y.css) | Matrix font, default colors and the `data-demo` palette. |
 | [`js/binr_y.js`](js/binr_y.js) | Renderer with interactive layout controls and performance counters. |
 

@@ -1,4 +1,10 @@
-:where(.binr_y) {
+.binr_y {
+	font-family: monospace;
 	--binr-y-background: #e4e4de;
 	--binr-y-shades: rgb(0 0 0 / 40%) | rgb(0 0 0 / 30%) | rgb(0 0 0 / 20%) | rgb(0 0 0 / 10%);
+}
+
+.binr_y:where([data-demo]) {
+	--binr-y-background: var(--page-background, #e4e4de);
+	--binr-y-shades: rgb(0 0 0 / 24%) | rgb(0 0 0 / 16%) | rgb(0 0 0 / 12%) | rgb(0 0 0 / 6%);
 }

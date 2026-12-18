@@ -3,7 +3,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1218 (41)
+ * @version v26.1218 (42)
  */
 
 const Binry = (() => {
@@ -252,7 +252,7 @@ function startBinry(canvas, {
 
 		atlasContext.fillStyle = background;
 		atlasContext.fillRect(0, 0, atlas.width, atlas.height);
-		atlasContext.font = `${pixelCellHeight}px ${fontFamily}`;
+		atlasContext.font = `${pixelCellHeight}px ${theme.fontFamily}`;
 		atlasContext.textAlign = 'center';
 		atlasContext.textBaseline = 'top';
 
@@ -578,7 +578,9 @@ function startBinry(canvas, {
 	}
 
 	function canAnimate() {
-		return !document.hidden && !motion.matches && cellCount > 0;
+		// Focus can return before visibilitychange restores the drawing buffers.
+		return !document.hidden && !motion.matches && cellCount > 0
+			&& atlas.width > 0 && atlas.height > 0;
 	}
 
 	function stopAnimation() {
@@ -638,8 +640,8 @@ function startBinry(canvas, {
 			resizeAnimation?.cancel();
 			if (canvas.width || canvas.height) canvas.width = canvas.height = 0;
 			if (atlas.width || atlas.height) atlas.width = atlas.height = 0;
-		} else if (cellCount && (redraw || !canvas.width)) {
-			if (!atlas.width) buildAtlas();
+		} else if (cellCount && (redraw || !canvas.width || !canvas.height || !atlas.width || !atlas.height)) {
+			if (!atlas.width || !atlas.height) buildAtlas();
 			if (canvas.width !== bitmapWidth) canvas.width = bitmapWidth;
 			if (canvas.height !== bitmapHeight) canvas.height = bitmapHeight;
 			drawGrid();

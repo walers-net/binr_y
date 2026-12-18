@@ -36,11 +36,6 @@ body {
 	text-align: center;
 }
 
-.binr_y {
-	--binr-y-background: var(--page-background);
-	--binr-y-shades: rgb(0 0 0 / 24%) | rgb(0 0 0 / 16%) | rgb(0 0 0 / 12%) | rgb(0 0 0 / 6%);
-}
-
 .banner h1 {
 	width: 100%;
 	max-width: 1122px;
