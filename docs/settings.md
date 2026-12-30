@@ -2,7 +2,7 @@
 
 [Quick start and full canvas example](../README.md#options-and-layout) · [CSS layout](../README.md#canvas-styling-and-layout) · [Debug shortcuts](../README.md#debug-controls)
 
-These settings apply to both [production](../js/binr_y.js) and [debug](../js/binr_y.dbg.js) scripts in build 56. See [browser compatibility](../README.md#browser-compatibility). Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even if its value is `"false"`. Remove the attribute for manual startup.
+Except for the debug build 57 motion option, these settings apply to both [production](../js/binr_y.js) and [debug](../js/binr_y.dbg.js) scripts from build 56 onward. See [browser compatibility](../README.md#browser-compatibility). Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even if its value is `"false"`. Remove the attribute for manual startup.
 
 ## All settings
 
@@ -21,10 +21,11 @@ Defaults apply when a setting is missing or invalid. The demo overrides several 
 | `data-background` | `background` | Canvas-compatible CSS color. Choose an opaque color matching the page. | CSS theme, then `#e4e4de` |
 | `data-shades` | `shades` | Array of 1–8 CSS color strings | CSS theme, then black at 24%, 16%, 12% and 6% opacity |
 | `data-scroll` | `scroll` | Boolean `true` or `false` | `true` |
+| `data-reduced-motion` | `animateWithReducedMotion` | Boolean, debug build 57 only | `false` |
 
 ### Attribute syntax and fallbacks
 
-Use plain text for mode, lengths, message and background. The script parses `data-cell-size`, `data-edge-rows`, `data-shades` and `data-scroll` as JSON. Use lowercase booleans, numbers without units, double quotes around JSON keys and strings, and single quotes around static HTML attributes that contain JSON double quotes.
+Use plain text for mode, lengths, message and background. The script parses `data-cell-size`, `data-edge-rows`, `data-shades`, `data-scroll` and `data-reduced-motion` as JSON. Use lowercase booleans, numbers without units, double quotes around JSON keys and strings, and single quotes around static HTML attributes that contain JSON double quotes.
 
 - `data-cell-size="17"` selects 17 px cells. `data-cell-size="17px"` falls back to 16.
 - `data-scroll="false"` disables mouse shifts. An empty attribute or `"off"` falls back to true.
@@ -63,6 +64,7 @@ Both scripts check JavaScript string length in UTF-16 code units. The limits are
 | `data-random-string` or manual `message` | 4,096 | Generate a random 16-bit seed before either UTF-8 encoder runs. |
 | `data-cell-size` | 32 | Use 16 CSS pixels. |
 | `data-scroll` | 32 | Enable mouse scrolling. |
+| `data-reduced-motion` | 32 | Respect reduced motion. |
 | `data-edge-rows` | 256 | Disable all fades. |
 | `data-shades` | 2,048 | Use the CSS palette, then built-in shades. |
 
@@ -88,7 +90,17 @@ The same seed gives the same initial digits at the same grid size. Shades and up
 
 When upgrading from production build 51, replace `data-message` with `data-random-string`. The manual option is still `message`. The matrix no longer repeats the literal input bits.
 
-Cell size controls digit size, grid spacing and the mouse movement threshold. Setting `scroll` to false keeps random updates and edge animation active. System reduced motion keeps the matrix static. Hidden tabs suspend updates.
+Cell size controls digit size, grid spacing and the mouse movement threshold. Setting `scroll` to false keeps random updates and edge animation active. System reduced motion keeps the matrix static by default. Hidden tabs suspend updates.
+
+In debug build 57, use `data-reduced-motion="true"` or start an unmarked canvas manually after the visitor explicitly chooses motion.
+
+```js
+const stop = Binry.startBinry(canvas, { animateWithReducedMotion: true });
+```
+
+Only boolean `true` enables the override. Missing, invalid and false values follow the system preference at startup and whenever it changes. The override applies only to that canvas’s grid updates. Entrance and resize transitions still respect reduced motion. Production build 56 ignores the option.
+
+Motion can cause discomfort for people who request reduced motion. Keep the default unless the visitor opts in, and provide a way to stop the animation. Call `stop()` to dispose of the renderer before restarting it with different settings.
 
 ## Edge fades
 

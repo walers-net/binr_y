@@ -5,7 +5,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1230 (56)
+ * @version v26.1230 (57)
  */
 
 const Binry = (() => {
@@ -34,7 +34,7 @@ const MIN_CELL_SIZE = 12;
 const MAX_CELL_SIZE = 48;
 // Measure UTF-16 code units before allocating UTF-8 bytes or parsing JSON.
 const MAX_SEED_LENGTH = 4096;
-const JSON_LIMITS = { cellSize: 32, scroll: 32, edgeRows: 256, shades: 2048 };
+const JSON_LIMITS = { cellSize: 32, scroll: 32, animateWithReducedMotion: 32, edgeRows: 256, shades: 2048 };
 const DEFAULT_WIDTH = '640px';
 const DEFAULT_HEIGHT = '480px';
 const DEFAULT_BACKGROUND = '#e4e4de';
@@ -144,6 +144,7 @@ function resolveSettings(options, theme, context) {
 		top: layoutLength(options.y, -Infinity, null),
 		message: typeof message === 'string' && message.length <= MAX_SEED_LENGTH ? message : '',
 		cellSize: Number.isFinite(cellSize) && cellSize >= MIN_CELL_SIZE && cellSize <= MAX_CELL_SIZE ? cellSize : 16,
+		animateWithReducedMotion: options.animateWithReducedMotion === true,
 		scroll: typeof scroll === 'boolean' ? scroll : pointer,
 		depths: parseEdgeDepths(edgeRows),
 		perEdge: !!edgeRows && typeof edgeRows === 'object' && !Array.isArray(edgeRows),
@@ -215,7 +216,7 @@ function startBinry(canvas, options) {
 	const {
 		sized: initialSized, scroll: initialScroll, cellSize: initialCellSize, depths: initialDepths,
 		width: sizedWidth, height: sizedHeight, left: sizedLeft, top: sizedTop,
-		message, shades, background, perEdge,
+		message, shades, background, perEdge, animateWithReducedMotion,
 	} = resolveSettings(options, theme, atlasContext);
 	let sized = initialSized;
 	let scroll = initialScroll;
@@ -744,7 +745,7 @@ function startBinry(canvas, options) {
 
 	function canAnimate() {
 		// Focus can return before visibilitychange restores the drawing buffers.
-		return !document.hidden && !motion.matches && cellCount > 0
+		return !document.hidden && (animateWithReducedMotion || !motion.matches) && cellCount > 0
 			&& atlas.width > 0 && atlas.height > 0;
 	}
 
@@ -1395,6 +1396,7 @@ if (typeof document !== 'undefined' && document.querySelectorAll) {
 			cellSize: parseSetting(data.cellSize, JSON_LIMITS.cellSize),
 			edgeRows: parseSetting(data.edgeRows, JSON_LIMITS.edgeRows),
 			scroll: parseSetting(data.scroll, JSON_LIMITS.scroll),
+			animateWithReducedMotion: parseSetting(data.reducedMotion, JSON_LIMITS.animateWithReducedMotion),
 		});
 	}
 }

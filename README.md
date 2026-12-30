@@ -51,7 +51,7 @@ Both standalone scripts target ES2015 syntax and require Canvas 2D, typed arrays
 
 ## Options and layout
 
-The [complete settings reference](docs/settings.md) lists all 11 settings, their JavaScript equivalents, accepted values, defaults and fallbacks. This is the demo configuration.
+The [complete settings reference](docs/settings.md) lists all 12 demo settings, their JavaScript equivalents, accepted values, defaults and fallbacks. This is the demo configuration.
 
 ```html
 <canvas id="binr_y" class="binr_y" aria-hidden="true" hidden
@@ -66,7 +66,8 @@ The [complete settings reference](docs/settings.md) lists all 11 settings, their
 	data-edge-rows='{"top":18,"right":0,"bottom":18,"left":0}'
 	data-background="#e4e4de"
 	data-shades='["rgb(0 0 0 / 24%)","rgb(0 0 0 / 16%)","rgb(0 0 0 / 12%)","rgb(0 0 0 / 6%)"]'
-	data-scroll="true"></canvas>
+	data-scroll="true"
+	data-reduced-motion="false"></canvas>
 ```
 
 The matrix is centered and fades only at the top and bottom. At a 1280 × 800 CSS-pixel viewport, the grid rounds to 1275 × 720 px and starts at x=2.5 px, y=40 px. Remove `data-background` and `data-shades` to inherit the [CSS theme](#theme-and-fonts).
@@ -141,13 +142,13 @@ With `binr_y.dbg.js` loaded, press `d` to open the overlay. Press it again to cl
 
 Hold a movement, dimension, edge depth, or character-size key to repeat it. Width and height show CSS layout pixels. A separate bitmap line appears when the backing dimensions differ.
 
-The renderer refreshes counters about once per second while the overlay is open, using the existing animation loop. `FPS` counts updates that draw, `u/s` counts all updates, and `ms/u` measures average synchronous update time. Sampling pauses when the tab is hidden, reduced motion is enabled, or the grid is empty.
+The renderer refreshes counters about once per second while the overlay is open, using the existing animation loop. `FPS` counts updates that draw, `u/s` counts all updates, and `ms/u` measures average synchronous update time. Sampling pauses when the tab is hidden, reduced motion blocks updates, or the grid is empty.
 
 ## Rendering and lifecycle
 
 - The canvas fades in over 400 ms after its first draw. Resize transitions take 180 ms, preserve overlapping cells, and start from the currently displayed rectangle if interrupted. Transitions skip animation when the Web Animations API is unavailable or reduced motion is enabled.
 - The renderer caches digit tiles and packs two cells into each byte. A random update samples about 5% of the grid. Mouse-driven shifts are spaced at least 96 ms apart, and animated edge swaps at least 120 ms apart.
-- The main bitmap is capped at 1.5 million pixels. The animation targets 60 updates per second when focused and 30 when visible but unfocused. A hidden tab suspends updates and releases the canvas and atlas bitmaps. Reduced motion keeps the matrix static.
+- The main bitmap is capped at 1.5 million pixels. The animation targets 60 updates per second when focused and 30 when visible but unfocused. A hidden tab suspends updates and releases the canvas and atlas bitmaps. Reduced motion keeps the matrix static by default. Debug build 57 adds a [per-canvas opt-in](docs/settings.md#text-input-and-motion) for grid updates only. Production build 56 ignores this option.
 
 ## Project files
 
