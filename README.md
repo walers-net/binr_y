@@ -12,7 +12,7 @@ Open [the demo](index.html) and move the mouse to shift the grid. Press `d` to i
 
 ## Quick start
 
-Copy [the stylesheet](css/binr_y.css) and [the production script](js/binr_y.js). Load both in the document head and place the canvas in the body. The deferred script starts each canvas marked with `data-binry`.
+To add the background to an existing site, copy [css/binr_y.css](css/binr_y.css) and [js/binr_y.js](js/binr_y.js). Load the stylesheet after your site styles and the script with `defer`. Place the canvas directly inside `body`, before your existing content. Keep your current page layout, classes and typography. Leave out `css/base.css` and the debug script.
 
 ```html
 <!DOCTYPE html>
@@ -24,10 +24,13 @@ Copy [the stylesheet](css/binr_y.css) and [the production script](js/binr_y.js).
 	<script src="./js/binr_y.js" defer></script>
 </head>
 <body>
-	<canvas class="binr_y" data-binry aria-hidden="true" hidden></canvas>
+	<canvas data-binry aria-hidden="true" hidden></canvas>
+	<!-- Your existing content goes here. -->
 </body>
 </html>
 ```
+
+See the working integration example for a page with its own canvas and button. Read [stylesheet scope](docs/settings.md#stylesheet-scope) if the matrix appears clipped or hidden.
 
 This creates a fullscreen grid with 16 px cells, mouse scrolling and no edge fade. Add only the attributes you want to change. If a template supplies the settings, follow the [guide to escaping dynamic canvas attributes](docs/settings.md#escaping-dynamic-canvas-attributes).
 
@@ -37,8 +40,8 @@ Load **one script per page** with `defer`. Both support automatic startup from c
 
 | Script | Build | Features |
 | --- | --- | --- |
-| [binr_y.js](js/binr_y.js) | 56 | Standalone production snapshot with 11 canvas settings. Always respects the system reduced-motion preference when available. |
-| [binr_y.dbg.js](js/binr_y.dbg.js) | 59 | The same settings plus a [reduced-motion override](docs/settings.md#text-input-and-motion), keyboard controls and a live performance panel. |
+| [binr_y.js](js/binr_y.js) | 61 | Standalone production snapshot with 11 canvas settings. Always respects the system reduced-motion preference when available. |
+| [binr_y.dbg.js](js/binr_y.dbg.js) | 61 | The same settings plus a [reduced-motion override](docs/settings.md#text-input-and-motion), keyboard controls and a live performance panel. |
 
 The production snapshot is refreshed only on request. For development, replace the production script tag with `<script src="./js/binr_y.dbg.js" defer></script>`. The same canvas markup works with both scripts. Production ignores `data-reduced-motion` and debug buttons.
 
@@ -80,14 +83,17 @@ The demo uses the project description as its seed. The same seed and grid size r
 
 ### Properties controlled by CSS
 
-The renderer leaves these properties to [`css/binr_y.css`](css/binr_y.css). Override them in a stylesheet loaded afterward. The `.binr_y` class applies to every matrix. Use an ID such as `#binr_y` to target one canvas.
+For embedding, load only [`css/binr_y.css`](css/binr_y.css). Its rules apply to `canvas[data-binry]` and `canvas.binr_y`. The demo’s [base.css](css/base.css) targets `body.binry-demo` and its banner and footer. The debug panel styles live in JavaScript.
+
+Use `data-binry` for automatic startup. For [manual startup](docs/settings.md#manual-start-and-cleanup), keep `class="binr_y"` and omit `data-binry`. When upgrading to build 61, change custom `.binr_y` selectors to `canvas.binr_y` to match the new specificity. Load overrides after the renderer stylesheet or use a unique canvas ID.
 
 | Property | Default | Effect |
 | --- | --- | --- |
 | `position` | `fixed` | Anchors the canvas to the viewport, which the renderer uses for layout calculations. |
-| `z-index` | `-1` | Places the canvas behind the parent’s content. JavaScript isolates the parent’s stacking context while the renderer runs. |
+| `z-index` | `-1` | Places the canvas behind normal content in the existing stacking context. The renderer leaves the parent’s styles untouched. |
 | `right`, `bottom` | `auto` | Leaves placement to the top and left coordinates calculated by the renderer. |
-| `display` | `block` | Removes the inline baseline gap. The `.binr_y[hidden]` rule switches it to `none` while the HTML `hidden` attribute is present. |
+| `display` | `block` | Removes the inline baseline gap. The renderer stylesheet switches it to `none` while the HTML `hidden` attribute is present. |
+| Box sizing | `border-box` | Zero margin, padding and border keep grid measurements aligned. The renderer removes maximum width and height constraints. |
 | `pointer-events` | `none` | Lets clicks and taps reach the page beneath the canvas. |
 
 ### Properties controlled by JavaScript
@@ -106,7 +112,7 @@ JavaScript reads the following CSS values to draw the matrix and style the debug
 Load your overrides after `binr_y.css` and before starting the renderer. For example, this restores the darker palette used before build 44.
 
 ```css
-.binr_y {
+canvas.binr_y {
 	--binr-y-shades: rgb(0 0 0 / 40%) | rgb(0 0 0 / 30%) | rgb(0 0 0 / 20%) | rgb(0 0 0 / 10%);
 }
 ```
@@ -154,7 +160,7 @@ The panel groups keyboard shortcuts under **Motion & edges** and **Layout**. The
 
 - The canvas fades in over 400 ms after its first draw. Resize transitions take 180 ms, preserve overlapping cells, and start from the currently displayed rectangle if interrupted. Transitions skip animation when the Web Animations API is unavailable or reduced motion is enabled.
 - The renderer caches digit tiles and packs two cells into each byte. A random update samples about 5% of the grid. Mouse-driven shifts are spaced at least 96 ms apart, and animated edge swaps at least 120 ms apart.
-- The main bitmap is capped at 1.5 million pixels. The animation targets 60 updates per second when focused and 30 when visible but unfocused. A hidden tab suspends updates and releases the canvas and atlas bitmaps. Reduced motion keeps the matrix static by default. The debug script offers a [per-canvas opt-in](docs/settings.md#text-input-and-motion) for grid updates only. Production build 56 ignores this option.
+- The main bitmap is capped at 1.5 million pixels. The animation targets 60 updates per second when focused and 30 when visible but unfocused. A hidden tab suspends updates and releases the canvas and atlas bitmaps. Reduced motion keeps the matrix static by default. The debug script offers a [per-canvas opt-in](docs/settings.md#text-input-and-motion) for grid updates only. Production build 61 ignores this option.
 
 ## Project files
 

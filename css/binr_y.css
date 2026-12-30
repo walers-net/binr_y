@@ -1,4 +1,14 @@
-.binr_y {
+/* Automatic startup uses data-binry. Manual instances use the class alone. */
+canvas[data-binry],
+canvas.binr_y {
+	/* Reset host canvas rules before applying the matrix layout and theme. */
+	all: initial;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	max-width: none;
+	max-height: none;
 	position: fixed;
 	z-index: -1;
 	right: auto;
@@ -10,6 +20,7 @@
 	--binr-y-shades: rgb(0 0 0 / 24%) | rgb(0 0 0 / 16%) | rgb(0 0 0 / 12%) | rgb(0 0 0 / 6%);
 }
 
-.binr_y[hidden] {
+canvas[data-binry][hidden],
+canvas.binr_y[hidden] {
 	display: none;
 }

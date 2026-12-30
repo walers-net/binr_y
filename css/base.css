@@ -1,15 +1,9 @@
-:root {
+/* Demo page only. Embedders need only binr_y.css. */
+body.binry-demo {
 	--pakal-red: #ce453e;
 	--page-background: #e4e4de;
 	--content-shadow: 3px 3px 1px #00000028;
 	font-family: monospace;
-}
-
-* {
-	box-sizing: border-box;
-}
-
-body {
 	display: flex;
 	flex-direction: column;
 	min-height: 100vh;
@@ -21,7 +15,8 @@ body {
 	text-shadow: var(--content-shadow);
 }
 
-.banner {
+body.binry-demo > .banner {
+	box-sizing: border-box;
 	display: flex;
 	flex: 1 0 auto;
 	flex-direction: column;
@@ -36,7 +31,7 @@ body {
 	text-align: center;
 }
 
-.banner h1 {
+body.binry-demo > .banner > h1 {
 	width: 100%;
 	max-width: 1122px;
 	margin: 0;
@@ -47,7 +42,7 @@ body {
 	overflow-wrap: anywhere;
 }
 
-footer {
+body.binry-demo > footer {
 	position: fixed;
 	right: 1rem;
 	bottom: 0.5rem;
@@ -57,22 +52,22 @@ footer {
 	text-align: right;
 }
 
-a {
+body.binry-demo > footer a {
 	color: var(--pakal-red);
 	text-decoration: none;
 }
 
-a:hover {
+body.binry-demo > footer a:hover {
 	color: coral;
 }
 
-:focus-visible {
+body.binry-demo > footer a:focus-visible {
 	outline: 2px solid var(--pakal-red);
 	outline-offset: 3px;
 }
 
 @media (max-width: 480px) {
-	body {
+	body.binry-demo {
 		font-size: 1rem;
 	}
 }

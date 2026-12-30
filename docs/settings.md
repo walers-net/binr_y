@@ -2,7 +2,7 @@
 
 [Quick start and full canvas example](../README.md#options-and-layout) · [CSS layout](../README.md#canvas-styling-and-layout) · [Debug shortcuts](../README.md#debug-controls)
 
-[Production build 56](../js/binr_y.js) supports 11 canvas settings. [Debug build 59](../js/binr_y.dbg.js) adds `data-reduced-motion` and supports [separate debug controls for each canvas](#debugging-multiple-canvases). See [browser compatibility](../README.md#browser-compatibility).
+[Production build 61](../js/binr_y.js) supports 11 canvas settings. [Debug build 61](../js/binr_y.dbg.js) adds `data-reduced-motion` and supports [separate debug controls for each canvas](#debugging-multiple-canvases). See [browser compatibility](../README.md#browser-compatibility).
 
 Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even when its value is `"false"`. Remove the attribute for [manual startup](#manual-start-and-cleanup). Changing a data attribute after startup has no effect on a running instance.
 
@@ -72,6 +72,27 @@ Both scripts check JavaScript string length in UTF-16 code units. The limits are
 
 The renderer skips JSON parsing for each oversized attribute and keeps the remaining settings. Manual options already contain native values, so only the seed length limit applies to them. These checks bound renderer work after the browser has read the HTML.
 
+## Stylesheet scope
+
+Load [binr_y.css](../css/binr_y.css) for the matrix. The demo page uses a separate stylesheet, `base.css`. The debug panel sets its own styles in JavaScript.
+
+| Markup | Matrix styles | Automatic startup |
+| --- | --- | --- |
+| `<canvas data-binry></canvas>` | Yes | Yes |
+| `<canvas class="binr_y"></canvas>` | Yes | No |
+| `<canvas></canvas>` | No | No |
+| `<div class="binr_y"></div>` | No | No |
+
+A canvas can use both markers, as in the demo. To override defaults in build 61, use `canvas.binr_y` for class-based markup or `canvas[data-binry]` for attribute-only markup. A bare `.binr_y` selector has lower specificity. Use an ID to style just one matrix.
+
+### Integrating with an existing page
+
+Load the dedicated stylesheet after the site’s general styles. It resets ordinary canvas styles on the matrix with `all: initial` before setting its layout and theme. Custom properties still participate in the cascade. Load intentional theme overrides afterward.
+
+- **Shifted or clipped matrix** — Place the canvas directly inside `body`, outside transformed or clipped content wrappers. A transformed ancestor can change the containing block for fixed positioning.
+- **Hidden background** — The renderer only styles the canvas and leaves the parent’s stacking context unchanged. With the default `z-index: -1`, opaque ancestors or sections can cover the matrix. Use transparent backgrounds where the pattern should show. Set `data-background` to match the page color because the canvas itself is opaque.
+- **Unexpected styling** — More specific site selectors, inline styles and `!important` can override the dedicated stylesheet. Narrow conflicting rules to the intended host canvas.
+
 ## Size and position
 
 `fullscreen` starts at the top left and ignores width, height, x and y. `sized` rounds each requested dimension up to a whole cell and caps it at the largest grid that fits the viewport. Drawing stops when either viewport dimension cannot fit one cell.
@@ -100,7 +121,7 @@ In the debug script, use `data-reduced-motion="true"` or start an unmarked canva
 const stop = Binry.startBinry(canvas, { animateWithReducedMotion: true });
 ```
 
-Only boolean `true` enables the override. Missing, invalid and false values follow the system preference at startup and whenever it changes. The override applies only to that canvas’s grid updates. Entrance and resize transitions still respect reduced motion. Production build 56 ignores the option.
+Only boolean `true` enables the override. Missing, invalid and false values follow the system preference at startup and whenever it changes. The override applies only to that canvas’s grid updates. Entrance and resize transitions still respect reduced motion. Production build 61 ignores the option.
 
 Motion can cause discomfort for people who request reduced motion. Keep the default unless the visitor opts in, and provide a way to stop the animation. Call `stop()` to dispose of the renderer before restarting it with different settings.
 
@@ -134,7 +155,7 @@ The renderer checks explicit attributes or manual options first, then the canvas
 To share colors across canvases, omit both color attributes and load your overrides after [binr_y.css](../css/binr_y.css). CSS uses a vertical bar between shades.
 
 ```css
-.binr_y {
+canvas.binr_y {
 	--binr-y-background: #101820;
 	--binr-y-shades: #ffffff66 | #ffffff33 | #ffffff1a;
 	font-family: monospace;

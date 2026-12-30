@@ -5,7 +5,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1230 (56)
+ * @version v26.1230 (61)
  */
 
 const Binry = (() => {
@@ -38,32 +38,6 @@ const DEFAULT_WIDTH = '640px';
 const DEFAULT_HEIGHT = '480px';
 const DEFAULT_BACKGROUND = '#e4e4de';
 const CANVAS_STYLE_PROPERTIES = ['visibility', 'top', 'left', 'width', 'height'];
-const stackingParents = new WeakMap();
-
-// Sibling canvases share a stacking context. Only the last cleanup restores the original style.
-function isolateParent(parent) {
-	if (!parent) return () => {};
-
-	let state = stackingParents.get(parent);
-	if (!state) {
-		const { style } = parent;
-		state = {
-			users: 0,
-			value: style.getPropertyValue('isolation'),
-			priority: style.getPropertyPriority('isolation'),
-		};
-		// Keep the canvas above the parent's background and below its content.
-		style.setProperty('isolation', 'isolate');
-		stackingParents.set(parent, state);
-	}
-	state.users++;
-
-	return () => {
-		if (--state.users) return;
-		parent.style.setProperty('isolation', state.value, state.priority);
-		stackingParents.delete(parent);
-	};
-}
 
 function layoutLength(value, minimum, fallback) {
 	const valid = typeof value === 'string' && /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|%)$/.test(value);
@@ -769,7 +743,6 @@ function startBinry(canvas, options) {
 		canvas.style.getPropertyValue(property),
 		canvas.style.getPropertyPriority(property),
 	]);
-	const restoreParent = isolateParent(canvas.parentElement);
 
 	function applyPosition(width, height) {
 		const left = sizedLeft || `calc((100% - ${width}) / 2)`;
@@ -869,7 +842,6 @@ function startBinry(canvas, options) {
 		for (const [property, value, priority] of previousLayout) {
 			canvas.style.setProperty(property, value, priority);
 		}
-		restoreParent();
 	};
 }
 
