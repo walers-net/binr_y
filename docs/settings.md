@@ -2,7 +2,9 @@
 
 [Quick start and full canvas example](../README.md#options-and-layout) · [CSS layout](../README.md#canvas-styling-and-layout) · [Debug shortcuts](../README.md#debug-controls)
 
-Except for the debug build 57 motion option, these settings apply to both [production](../js/binr_y.js) and [debug](../js/binr_y.dbg.js) scripts from build 56 onward. See [browser compatibility](../README.md#browser-compatibility). Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even if its value is `"false"`. Remove the attribute for manual startup.
+[Production build 56](../js/binr_y.js) supports 11 canvas settings. [Debug build 59](../js/binr_y.dbg.js) adds `data-reduced-motion` and supports [separate debug controls for each canvas](#debugging-multiple-canvases). See [browser compatibility](../README.md#browser-compatibility).
+
+Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even when its value is `"false"`. Remove the attribute for [manual startup](#manual-start-and-cleanup). Changing a data attribute after startup has no effect on a running instance.
 
 ## All settings
 
@@ -21,7 +23,7 @@ Defaults apply when a setting is missing or invalid. The demo overrides several 
 | `data-background` | `background` | Canvas-compatible CSS color. Choose an opaque color matching the page. | CSS theme, then `#e4e4de` |
 | `data-shades` | `shades` | Array of 1–8 CSS color strings | CSS theme, then black at 24%, 16%, 12% and 6% opacity |
 | `data-scroll` | `scroll` | Boolean `true` or `false` | `true` |
-| `data-reduced-motion` | `animateWithReducedMotion` | Boolean, debug build 57 only | `false` |
+| `data-reduced-motion` | `animateWithReducedMotion` | Boolean, debug only | `false` |
 
 ### Attribute syntax and fallbacks
 
@@ -64,7 +66,7 @@ Both scripts check JavaScript string length in UTF-16 code units. The limits are
 | `data-random-string` or manual `message` | 4,096 | Generate a random 16-bit seed before either UTF-8 encoder runs. |
 | `data-cell-size` | 32 | Use 16 CSS pixels. |
 | `data-scroll` | 32 | Enable mouse scrolling. |
-| `data-reduced-motion` | 32 | Respect reduced motion. |
+| `data-reduced-motion` (debug only) | 32 | Respect reduced motion. |
 | `data-edge-rows` | 256 | Disable all fades. |
 | `data-shades` | 2,048 | Use the CSS palette, then built-in shades. |
 
@@ -92,7 +94,7 @@ When upgrading from production build 51, replace `data-message` with `data-rando
 
 Cell size controls digit size, grid spacing and the mouse movement threshold. Setting `scroll` to false keeps random updates and edge animation active. System reduced motion keeps the matrix static by default. Hidden tabs suspend updates.
 
-In debug build 57, use `data-reduced-motion="true"` or start an unmarked canvas manually after the visitor explicitly chooses motion.
+In the debug script, use `data-reduced-motion="true"` or start an unmarked canvas manually after the visitor explicitly chooses motion.
 
 ```js
 const stop = Binry.startBinry(canvas, { animateWithReducedMotion: true });
@@ -141,6 +143,30 @@ To share colors across canvases, omit both color attributes and load your overri
 ```
 
 `font-family` controls the digits. `--binr-y-font-family` controls only the debug overlay. Both default to monospace. Restart the renderer to apply new startup colors.
+
+## Debugging multiple canvases
+
+Load `binr_y.dbg.js` and give each canvas a unique ID. Add `data-binry-debug` to a native button and point `aria-controls` at that ID. The buttons let keyboard users choose a target while the decorative canvases stay out of the tab order. Include these buttons only on pages that load the debug script.
+
+```html
+<canvas id="upper" class="binr_y" data-binry aria-hidden="true" hidden
+	data-mode="sized" data-width="100%" data-height="45%" data-y="0px"
+	data-edge-rows='{"bottom":3}'></canvas>
+<canvas id="lower" class="binr_y" data-binry aria-hidden="true" hidden
+	data-mode="sized" data-width="100%" data-height="45%" data-y="55%"
+	data-edge-rows='{"top":6}'></canvas>
+
+<button type="button" data-binry-debug aria-controls="upper">Debug upper grid</button>
+<button type="button" data-binry-debug aria-controls="lower">Debug lower grid</button>
+```
+
+1. Tab to **Debug upper grid** and press Enter or Space to open its panel. Press `8` to increase the bottom fade from three cells to four.
+2. Tab to **Debug lower grid**. The first panel hides and keeps its edits. Press `d` to open the second panel. Its top fade remains six cells.
+3. Return focus to the first button to see its panel again. Press `d` to close it and restore the original depth.
+
+With multiple instances, [shortcuts](../README.md#debug-controls) require focus on a registered canvas or its button. Editable fields do not trigger commands. When only one renderer remains, its shortcuts work without selecting a target.
+
+The debug script sets panel styles directly on the generated elements. It needs no separate panel stylesheet or injected style block. The panel groups **Motion & edges** and **Layout** side by side at viewport widths of at least 560 px and heights of at most 520 px. It scales down when needed. The bitmap row appears only when the drawing buffer differs from the CSS size.
 
 ## Manual start and cleanup
 

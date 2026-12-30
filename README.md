@@ -2,9 +2,11 @@
 
 binr_y is a dependency-free JavaScript renderer for animated backgrounds made of zeros and ones. It draws the grid on an HTML canvas, refreshes individual cells and can shift the grid as the mouse moves. You can set the grid size, colors and fade depth on each edge directly in HTML.
 
-The demo uses the project description as its seed. The same `data-random-string` and grid size reproduce the initial digit pattern. Shades and update positions still vary.
+Open [the demo](index.html) and move the mouse to shift the grid. Press `d` to inspect the live settings.
 
 ![Red binr_y title over an animated grid of binary digits fading at the top and bottom](docs/demo.gif)
+
+*Build 59 · Chromium · 1280 × 800 · 5-second loop. The recording plays forward and backward to loop smoothly.*
 
 [Settings reference](docs/settings.md) · [Debug controls](#debug-controls)
 
@@ -31,14 +33,16 @@ This creates a fullscreen grid with 16 px cells, mouse scrolling and no edge fad
 
 ## Production and demo scripts
 
-Load **one** script per page. Both support the [manual JavaScript API](docs/settings.md#manual-start-and-cleanup). Both scripts now use `data-random-string` to seed the digits. When upgrading production from build 51, rename `data-message` to `data-random-string`. The text now seeds a pseudorandom sequence instead of repeating its UTF-8 bits. An empty, omitted or oversized seed generates a random 16-bit value. See the [input limits](docs/settings.md#input-limits) for seed text and JSON attributes.
+Load **one script per page** with `defer`. Both support automatic startup from canvas attributes and the [manual JavaScript API](docs/settings.md#manual-start-and-cleanup).
 
-| Script | When to use it |
-| --- | --- |
-| [binr_y.js](js/binr_y.js) | Production. This standalone snapshot has no keyboard shortcuts, overlay or performance counters. It is refreshed only on explicit request. |
-| [binr_y.dbg.js](js/binr_y.dbg.js) | Development. Open [index.html](index.html) locally or over HTTP(S) and press `d` to try the controls. Closing the overlay restores the startup settings. |
+| Script | Build | Features |
+| --- | --- | --- |
+| [binr_y.js](js/binr_y.js) | 56 | Standalone production snapshot with 11 canvas settings. Always respects the system reduced-motion preference when available. |
+| [binr_y.dbg.js](js/binr_y.dbg.js) | 59 | The same settings plus a [reduced-motion override](docs/settings.md#text-input-and-motion), keyboard controls and a live performance panel. |
 
-If you used the old `binr_y.js` for debugging, switch its URL to `js/binr_y.dbg.js`. Save any changes you want to keep in the canvas attributes or manual options.
+The production snapshot is refreshed only on request. For development, replace the production script tag with `<script src="./js/binr_y.dbg.js" defer></script>`. The same canvas markup works with both scripts. Production ignores `data-reduced-motion` and debug buttons.
+
+When upgrading from build 51, rename `data-message` to `data-random-string`. The string seeds the digit sequence. Missing, empty or oversized input generates a random 16-bit seed. See [input limits](docs/settings.md#input-limits).
 
 ## Browser compatibility
 
@@ -70,7 +74,7 @@ The [complete settings reference](docs/settings.md) lists all 12 demo settings, 
 	data-reduced-motion="false"></canvas>
 ```
 
-The matrix is centered and fades only at the top and bottom. At a 1280 × 800 CSS-pixel viewport, the grid rounds to 1275 × 720 px and starts at x=2.5 px, y=40 px. Remove `data-background` and `data-shades` to inherit the [CSS theme](#theme-and-fonts).
+The demo uses the project description as its seed. The same seed and grid size reproduce the initial digits. Shades and update positions vary. The matrix is centered and fades only at the top and bottom. At a 1280 × 800 CSS-pixel viewport, the grid rounds to 1275 × 720 px and starts at x=2.5 px, y=40 px. Remove `data-background` and `data-shades` to inherit the [CSS theme](#theme-and-fonts).
 
 ## Canvas styling and layout
 
@@ -124,15 +128,9 @@ Canvas attributes or manual options take precedence over CSS, followed by built-
 
 ## Debug controls
 
-The debug script styles its own panel without a stylesheet. With `binr_y.dbg.js` loaded, press `d` to open the overlay. Press it again to close the overlay and restore the original settings.
+Press `d` to open the panel. Press it again to close it and restore the startup settings. Save changes you want to keep in the canvas attributes or manual options. The script applies panel styles directly in JavaScript and switches to two columns on short, wide screens. The canvas still uses [binr_y.css](css/binr_y.css).
 
-With one running canvas, shortcuts work anywhere except in editable fields. With multiple canvases, focus the canvas to debug or Tab to a dedicated button like this one. Set `aria-controls` to the canvas ID. This keeps decorative canvases out of the tab order.
-
-```html
-<button type="button" data-binry-debug aria-controls="binr_y">Debug background</button>
-```
-
-Activate the button or press `d` while it has focus to toggle that canvas’s panel. Switching targets hides the previous panel and preserves its settings. With no target focused, shortcuts leave all canvases alone. Stopping all but one renderer restores single-canvas shortcuts.
+With one canvas, shortcuts work outside editable fields. With several, focus a canvas or activate its [dedicated debug button](docs/settings.md#debugging-multiple-canvases). Shortcuts affect only the selected canvas.
 
 | Key | Action while the overlay is open |
 | --- | --- |
@@ -150,13 +148,13 @@ Activate the button or press `d` while it has focus to toggle that canvas’s pa
 
 Hold a movement, dimension, edge depth, or character-size key to repeat it. Width and height show CSS layout pixels. A separate bitmap line appears when the backing dimensions differ.
 
-The panel groups keyboard shortcuts under **Motion & edges** and **Layout**. The three counters show drawing rate, update rate and average update time. The renderer refreshes counters about once per second while the overlay is open, using the existing animation loop. `FPS` counts updates that draw, `u/s` counts all updates, and `ms/u` measures average synchronous update time. Sampling pauses when the tab is hidden, reduced motion blocks updates, or the grid is empty.
+The panel groups keyboard shortcuts under **Motion & edges** and **Layout**. The renderer refreshes counters about once per second while the overlay is open, using the existing animation loop. `FPS` counts updates that draw, `u/s` counts all updates, and `ms/u` measures average synchronous update time. Sampling pauses when the tab is hidden, reduced motion blocks updates, or the grid is empty.
 
 ## Rendering and lifecycle
 
 - The canvas fades in over 400 ms after its first draw. Resize transitions take 180 ms, preserve overlapping cells, and start from the currently displayed rectangle if interrupted. Transitions skip animation when the Web Animations API is unavailable or reduced motion is enabled.
 - The renderer caches digit tiles and packs two cells into each byte. A random update samples about 5% of the grid. Mouse-driven shifts are spaced at least 96 ms apart, and animated edge swaps at least 120 ms apart.
-- The main bitmap is capped at 1.5 million pixels. The animation targets 60 updates per second when focused and 30 when visible but unfocused. A hidden tab suspends updates and releases the canvas and atlas bitmaps. Reduced motion keeps the matrix static by default. Debug build 57 adds a [per-canvas opt-in](docs/settings.md#text-input-and-motion) for grid updates only. Production build 56 ignores this option.
+- The main bitmap is capped at 1.5 million pixels. The animation targets 60 updates per second when focused and 30 when visible but unfocused. A hidden tab suspends updates and releases the canvas and atlas bitmaps. Reduced motion keeps the matrix static by default. The debug script offers a [per-canvas opt-in](docs/settings.md#text-input-and-motion) for grid updates only. Production build 56 ignores this option.
 
 ## Project files
 
