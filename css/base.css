@@ -1,0 +1,78 @@
+:root {
+	--pakal-red: #ce453e;
+	--page-background: #e4e4de;
+	--content-shadow: 3px 3px 1px #00000028;
+	font-family: monospace;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	min-height: 100dvh;
+	margin: 0;
+	background: var(--page-background);
+	color: #22221c;
+	font-size: 1.25rem;
+	text-shadow: var(--content-shadow);
+}
+
+.banner {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	max-width: 1186px;
+	min-width: 0;
+	margin: 0 auto;
+	padding: 24px 1rem;
+	padding: 24px clamp(1rem, 4vw, 2rem);
+	text-align: center;
+}
+
+.banner h1 {
+	width: 100%;
+	max-width: 1122px;
+	margin: 0;
+	color: var(--pakal-red);
+	font-size: min(160px, 20vw, 85svh);
+	font-weight: bold;
+	line-height: 1.1;
+	overflow-wrap: anywhere;
+}
+
+footer {
+	position: fixed;
+	right: 1rem;
+	bottom: 0.5rem;
+	right: max(1rem, env(safe-area-inset-right));
+	bottom: max(0.5rem, env(safe-area-inset-bottom));
+	font-size: 13px;
+	text-align: right;
+}
+
+a {
+	color: var(--pakal-red);
+	text-decoration: none;
+}
+
+a:hover {
+	color: coral;
+}
+
+:focus-visible {
+	outline: 2px solid var(--pakal-red);
+	outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+	body {
+		font-size: 1rem;
+	}
+}

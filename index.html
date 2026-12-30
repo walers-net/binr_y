@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!-- v26.1218 (45) -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+
+	<title>binr_y - Pascal Walers</title>
+	<meta name="description" content="binr_y is a canvas animation that turns text into a binary matrix.">
+
+	<link rel="stylesheet" href="./css/binr_y.css">
+	<link rel="stylesheet" href="./css/base.css">
+</head>
+<body>
+	<canvas id="binr_y" class="binr_y" aria-hidden="true" hidden></canvas>
+	<main class="banner">
+		<h1>binr_y</h1>
+	</main>
+
+	<footer>
+		[<a href="https://pascal.walers.net" target="_blank" rel="noopener">Pascal Walers</a>]
+	</footer>
+	<script src="./js/binr_y.js"></script>
+	<script>
+		const canvas = document.getElementById('binr_y');
+		Binry.startBinry(canvas, {
+			mode: 'sized',
+			width: '100%',
+			height: '90%',
+			message: 'binr_y by Pascal Walers',
+			cellSize: 17,
+			edgeRows: {
+				top: 16,
+				bottom: 16,
+			},
+		});
+	</script>
+</body>
+</html>
