@@ -124,7 +124,15 @@ Canvas attributes or manual options take precedence over CSS, followed by built-
 
 ## Debug controls
 
-With `binr_y.dbg.js` loaded, press `d` to open the overlay. Press it again to close the overlay and restore the original settings.
+The debug script styles its own panel without a stylesheet. With `binr_y.dbg.js` loaded, press `d` to open the overlay. Press it again to close the overlay and restore the original settings.
+
+With one running canvas, shortcuts work anywhere except in editable fields. With multiple canvases, focus the canvas to debug or Tab to a dedicated button like this one. Set `aria-controls` to the canvas ID. This keeps decorative canvases out of the tab order.
+
+```html
+<button type="button" data-binry-debug aria-controls="binr_y">Debug background</button>
+```
+
+Activate the button or press `d` while it has focus to toggle that canvas’s panel. Switching targets hides the previous panel and preserves its settings. With no target focused, shortcuts leave all canvases alone. Stopping all but one renderer restores single-canvas shortcuts.
 
 | Key | Action while the overlay is open |
 | --- | --- |
@@ -142,7 +150,7 @@ With `binr_y.dbg.js` loaded, press `d` to open the overlay. Press it again to cl
 
 Hold a movement, dimension, edge depth, or character-size key to repeat it. Width and height show CSS layout pixels. A separate bitmap line appears when the backing dimensions differ.
 
-The renderer refreshes counters about once per second while the overlay is open, using the existing animation loop. `FPS` counts updates that draw, `u/s` counts all updates, and `ms/u` measures average synchronous update time. Sampling pauses when the tab is hidden, reduced motion blocks updates, or the grid is empty.
+The panel groups keyboard shortcuts under **Motion & edges** and **Layout**. The three counters show drawing rate, update rate and average update time. The renderer refreshes counters about once per second while the overlay is open, using the existing animation loop. `FPS` counts updates that draw, `u/s` counts all updates, and `ms/u` measures average synchronous update time. Sampling pauses when the tab is hidden, reduced motion blocks updates, or the grid is empty.
 
 ## Rendering and lifecycle
 

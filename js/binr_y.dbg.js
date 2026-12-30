@@ -5,7 +5,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1230 (57)
+ * @version v26.1230 (59)
  */
 
 const Binry = (() => {
@@ -196,6 +196,61 @@ function createBitStream(bytes) {
 			remaining = 32;
 		}
 		return (word >>> --remaining) & 1;
+	};
+}
+
+// Share keyboard routing without making decorative canvases part of the tab order.
+const debugInstances = new Map();
+
+function buttonTarget(button) {
+	return debugInstances.get(document.getElementById(button.getAttribute('aria-controls')));
+}
+
+function debugTarget() {
+	if (debugInstances.size === 1) return debugInstances.values().next().value;
+	const focused = document.activeElement;
+	if (focused && focused.matches && focused.matches('button[data-binry-debug][aria-controls]')) {
+		return buttonTarget(focused);
+	}
+	return debugInstances.get(focused);
+}
+
+function handleDebugButton(event) {
+	if (event.defaultPrevented || !event.target.closest) return;
+	const button = event.target.closest('button[data-binry-debug][aria-controls]');
+	const target = button && buttonTarget(button);
+	if (!target) return;
+	button.focus();
+	target.toggleDebug();
+}
+
+function routeDebugKey(event) {
+	const target = debugTarget();
+	if (target) target.handleDebugKey(event);
+}
+
+function syncDebugPanels() {
+	const target = debugTarget();
+	for (const instance of debugInstances.values()) instance.showPanel(instance === target);
+}
+
+function registerDebugInstance(canvas, instance) {
+	if (!debugInstances.size) {
+		document.addEventListener('click', handleDebugButton);
+		document.addEventListener('keydown', routeDebugKey);
+		document.addEventListener('focusin', syncDebugPanels);
+	}
+	debugInstances.set(canvas, instance);
+	syncDebugPanels();
+	return () => {
+		debugInstances.delete(canvas);
+		if (debugInstances.size) {
+			syncDebugPanels();
+		} else {
+			document.removeEventListener('click', handleDebugButton);
+			document.removeEventListener('keydown', routeDebugKey);
+			document.removeEventListener('focusin', syncDebugPanels);
+		}
 	};
 }
 
@@ -1069,7 +1124,12 @@ function startBinry(canvas, options) {
 	}
 
 	// Attach instance listeners and reveal the canvas through its first draw.
-	listen(document, 'keydown', handleDebugKey);
+	cleanups.push(registerDebugInstance(canvas, {
+		handleDebugKey, toggleDebug,
+		showPanel(visible) {
+			if (debug) debug.setVisible(visible);
+		},
+	}));
 	listen(document, 'visibilitychange', () => {
 		focused = document.hasFocus();
 		syncVisibility();
@@ -1138,38 +1198,112 @@ function startBinry(canvas, options) {
 }
 
 function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, scroll, cellSize, editEdge, depth, sampling }) {
-	const panel = document.createElement('pre');
+	// Build once and update only the values that change during a sample.
+	function element(parent, tag, className, text) {
+		const node = document.createElement(tag);
+		if (className) node.className = className;
+		if (text) node.textContent = text;
+		parent.appendChild(node);
+		return node;
+	}
+
+	const rows = [];
+	const sections = [];
+	const heading = {
+		color: '#ff9989', font: 'bold 11px/1.4 system-ui, sans-serif',
+		textTransform: 'uppercase', letterSpacing: '1.4px',
+	};
+
+	function section(parent, label) {
+		const node = element(parent, 'div', 'by-section', label);
+		Object.assign(node.style, heading, { marginBottom: '5px' });
+		sections.push(node);
+	}
+
+	function row(parent, key, label) {
+		const line = element(parent, 'div', 'by-row');
+		const paired = parent.className === 'by-pair';
+		Object.assign(line.style, {
+			display: 'flex', alignItems: 'center', gap: paired ? '6px' : '10px', color: '#c4c8d1',
+		});
+		rows.push(line);
+		const shortcut = key && element(line, 'kbd', '', key);
+		if (shortcut) Object.assign(shortcut.style, {
+			boxSizing: 'border-box', minWidth: paired ? '23px' : '40px', padding: '1px 5px',
+			border: '1px solid #50535e', borderBottomWidth: '2px', borderRadius: '5px',
+			background: '#30333b', color: '#f5f6f7', font: '12px/16px monospace', textAlign: 'center',
+		});
+		element(line, 'span', '', label);
+		const value = element(line, 'b');
+		Object.assign(value.style, { marginLeft: 'auto', color: '#f5f6f7', fontWeight: '500' });
+		return { line, shortcut, value };
+	}
+
+	// Inline properties keep the inspector independent of the host stylesheet.
+	const panel = document.createElement('aside');
+	panel.className = 'binry-debug';
 	Object.assign(panel.style, {
-		position: 'fixed',
-		top: 'max(8px, env(safe-area-inset-top))',
-		left: 'max(8px, env(safe-area-inset-left))',
-		zIndex: '2147483647',
-		boxSizing: 'border-box',
-		width: 'max-content',
-		transformOrigin: 'top left',
-		margin: '0',
-		padding: '8px',
-		borderRadius: '5px',
-		background: 'rgba(0, 0, 0, 0.8)',
-		color: '#fff',
-		font: `13px/18px ${fontFamily}`,
-		textShadow: 'none',
-		whiteSpace: 'pre',
-		fontVariantNumeric: 'tabular-nums',
-		pointerEvents: 'none',
+		position: 'fixed', top: '12px', left: '12px', zIndex: '2147483647',
+		boxSizing: 'border-box', width: 'max-content', minWidth: '316px', margin: '0',
+		padding: '15px', border: '1px solid #41434b', borderRadius: '16px',
+		background: '#191b20', color: '#f5f6f7', boxShadow: '0 12px 32px #0003, 0 2px 6px #0002',
+		font: '13px/1.4 monospace', fontFamily, fontVariantNumeric: 'tabular-nums',
+		whiteSpace: 'nowrap', textShadow: 'none', textAlign: 'left',
+		pointerEvents: 'none', transformOrigin: 'top left',
 	});
-	const metricsLine = document.createTextNode('');
-	const targetLine = document.createTextNode('');
-	const scrollLine = document.createTextNode('');
-	const edgesLine = document.createTextNode('');
-	const modeLine = document.createTextNode('');
-	const positionLines = document.createTextNode('');
-	const dimensionsLine = document.createTextNode('');
-	const fontLine = document.createTextNode('');
-	const keyColumnWidth = 6;
-	const labelIndent = ' '.repeat(keyColumnWidth);
-	const controlLine = (key, label) => `[${key}]${labelIndent}`.slice(0, keyColumnWidth) + label;
-	const zeroMetrics = formatMetrics(0, 0, '0.00');
+	panel.style.top = 'max(12px, env(safe-area-inset-top))';
+	panel.style.left = 'max(12px, env(safe-area-inset-left))';
+	const title = element(panel, 'div', 'by-title', 'binr_y');
+	Object.assign(title.style, {
+		display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+		fontWeight: 'bold', letterSpacing: '-0.5px', fontSize: '17px',
+	});
+	Object.assign(element(title, 'span', '', 'Debug').style, heading);
+	const metrics = element(panel, 'div', 'by-metrics');
+	Object.assign(metrics.style, {
+		display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '5px', marginBottom: '6px',
+	});
+	const readings = ['FPS', 'u/s', 'ms/u'].map(unit => {
+		const tile = element(metrics, 'div');
+		Object.assign(tile.style, {
+			padding: '8px 10px', background: '#292c33', borderRadius: '8px', color: '#c4c8d1', fontSize: '11px',
+		});
+		const value = element(tile, 'b');
+		Object.assign(value.style, { display: 'block', color: '#a4edd0', fontSize: '19px', lineHeight: '1.25' });
+		element(tile, 'span', '', unit);
+		return value;
+	});
+	const targetLine = element(panel, 'div', 'by-target');
+
+	Object.assign(targetLine.style, { color: '#c4c8d1', fontSize: '12px' });
+	const controls = element(panel, 'div', 'by-controls');
+	Object.assign(controls.style, { gridTemplateColumns: '1fr 1fr', gap: '20px' });
+	const motionGroup = element(controls, 'div');
+	section(motionGroup, 'Motion & edges');
+	const scrollLine = row(motionGroup, 'S', 'Pointer scroll');
+	const fadeLine = row(motionGroup, 'X', 'Edge fade');
+	const adjustLine = row(motionGroup, 'E', 'Adjust');
+	row(motionGroup, '2/8', 'Decrease / increase depth');
+	const sides = {};
+	for (const pair of [['Top', 'Bottom'], ['Left', 'Right']]) {
+		const group = element(motionGroup, 'div', 'by-pair');
+		Object.assign(group.style, { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '18px' });
+		for (const name of pair) sides[name.toLowerCase()] = row(group, name[0], name);
+	}
+
+	const layoutGroup = element(controls, 'div');
+	section(layoutGroup, 'Layout');
+	const modeLine = row(layoutGroup, 'F', 'Mode');
+	const widthLine = row(layoutGroup, 'w/W', 'Width');
+	const heightLine = row(layoutGroup, 'h/H', 'Height');
+	const bitmapLine = row(layoutGroup, '', 'Bitmap');
+	const xLine = row(layoutGroup, '←/→', 'X position');
+	const yLine = row(layoutGroup, '↑/↓', 'Y position');
+	const fontLine = row(layoutGroup, 'm/M', 'Font');
+	const footer = element(panel, 'div', 'by-footer');
+	sections.push(footer);
+	row(footer, 'D', 'Close debug menu');
+
 	let positionFrame;
 	let previousDepth;
 	let previousTarget;
@@ -1183,31 +1317,10 @@ function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, 
 	setEdges(depth, editEdge);
 	setFontSize(cellSize);
 	setLayout(sized);
-	const lines = [
-		metricsLine,
-		'\n',
-		targetLine,
-		'\n\n',
-		scrollLine,
-		'\n',
-		edgesLine,
-		'\n\n',
-		modeLine,
-		'\n',
-		dimensionsLine,
-		positionLines,
-		'\n',
-		fontLine,
-		'\n\n',
-		controlLine('D', 'Close debug menu'),
-	];
-	for (const line of lines) {
-		panel.appendChild(typeof line === 'string' ? document.createTextNode(line) : line);
-	}
 	document.body.appendChild(panel);
 
-	// Keep the menu width stable as values change and fit small viewports.
-	let widest = 0;
+	// Fit the current one- or two-column layout to the available viewport.
+	let compact;
 	let fitFrame;
 	function queueFit() {
 		if (fitFrame === undefined) fitFrame = requestAnimationFrame(fitPanel);
@@ -1215,14 +1328,23 @@ function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, 
 	function fitPanel() {
 		if (fitFrame !== undefined) cancelAnimationFrame(fitFrame);
 		fitFrame = undefined;
+		if (panel.hidden) return;
 		const { clientWidth, clientHeight } = document.documentElement;
+		const landscape = clientWidth >= 560 && clientHeight <= 520;
+		if (landscape !== compact) {
+			compact = landscape;
+			controls.style.display = compact ? 'grid' : 'block';
+			metrics.style.marginTop = compact ? '6px' : '12px';
+			for (const node of rows) node.style.minHeight = compact ? '23px' : '26px';
+			for (const node of sections) {
+				node.style.borderTop = '1px solid #373a41';
+				node.style.marginTop = compact ? '6px' : '12px';
+				node.style.paddingTop = compact ? '6px' : '10px';
+			}
+		}
 		const { left, top } = panel.getBoundingClientRect();
 		const width = panel.offsetWidth;
 		const height = panel.offsetHeight;
-		if (width > widest) {
-			widest = width;
-			panel.style.minWidth = `${width}px`;
-		}
 		const scale = Math.min(1, (clientWidth - left - 8) / width, (clientHeight - top - 8) / height);
 		const transform = `scale(${Math.max(0, scale)})`;
 		if (panel.style.transform !== transform) panel.style.transform = transform;
@@ -1249,18 +1371,20 @@ function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, 
 
 		const fps = Math.round(frames * 1000 / elapsed);
 		const rate = Math.round(updates * 1000 / elapsed);
-		const metrics = formatMetrics(fps, rate, (updateTime / updates).toFixed(2));
-		if (metricsLine.data !== metrics) metricsLine.data = metrics;
+		setMetrics(fps, rate, (updateTime / updates).toFixed(2));
 		resetSample(now);
 	}
 
-	function formatMetrics(fps, updatesPerSecond, average) {
+	function setMetrics(fps, rate, average) {
 		const padded = value => value < 10 ? '0' + value : String(value);
-		return `${padded(fps)} FPS · ${padded(updatesPerSecond)} u/s · ${average} ms/u`;
+		const values = [padded(fps), padded(rate), average];
+		readings.forEach((node, index) => {
+			if (node.textContent !== values[index]) node.textContent = values[index];
+		});
 	}
 
 	function setScroll(enabled) {
-		scrollLine.data = controlLine('S', `Scroll: ${enabled ? 'On' : 'Off'}`);
+		scrollLine.value.textContent = enabled ? 'On' : 'Off';
 	}
 
 	function setEdges(values, target) {
@@ -1269,36 +1393,38 @@ function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, 
 		previousDepth = values;
 		previousTarget = target;
 		const active = EDGE_NAMES.some(name => values[name]);
-		edgesLine.data = controlLine('X', `Edge fade: ${active ? 'On' : 'Off'}`)
-			+ '\n' + controlLine('E', `Adjust: ${target}`)
-			+ '\n' + controlLine('2/8', 'Cells −/+')
-			+ '\n' + controlLine('T/B', `Top: ${values.top || 'Off'}  Bottom: ${values.bottom || 'Off'}`)
-			+ '\n' + controlLine('L/R', `Left: ${values.left || 'Off'}  Right: ${values.right || 'Off'}`);
+		fadeLine.value.textContent = active ? 'On' : 'Off';
+		adjustLine.value.textContent = target;
+		for (const name of EDGE_NAMES) sides[name].value.textContent = values[name] || 'Off';
 	}
 
 	function setFontSize(size) {
-		fontLine.data = controlLine('m/M', `Font: ${size} px`);
+		fontLine.value.textContent = size + ' px';
+	}
+
+	// Inline flex display takes precedence over the browser's hidden rule.
+	function showRow(row, visible) {
+		row.line.hidden = !visible;
+		row.line.style.display = visible ? 'flex' : 'none';
 	}
 
 	function setLayout(isSized) {
 		cancelPositionUpdate();
 		sized = isSized;
-		modeLine.data = controlLine('F', `Mode: ${isSized ? 'Sized' : 'Fullscreen'}`);
+		modeLine.value.textContent = isSized ? 'Sized' : 'Fullscreen';
+		widthLine.shortcut.hidden = heightLine.shortcut.hidden = !isSized;
+		showRow(xLine, isSized);
+		showRow(yLine, isSized);
 		previousDimensions = undefined;
 		syncDimensions(layoutWidth, layoutHeight);
 		syncPosition(isSized);
 	}
 
 	function syncPosition(isSized) {
-		if (!isSized) {
-			if (positionLines.data) positionLines.data = '';
-			return;
-		}
-
+		if (!isSized) return;
 		const { left, top } = canvas.getBoundingClientRect();
-		const position = '\n' + controlLine('←/→', `x=${Math.round(left)}px`)
-			+ '\n' + controlLine('↑/↓', `y=${Math.round(top)}px`);
-		if (positionLines.data !== position) positionLines.data = position;
+		xLine.value.textContent = Math.round(left) + ' px';
+		yLine.value.textContent = Math.round(top) + ' px';
 	}
 
 	function queuePosition() {
@@ -1325,23 +1451,17 @@ function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, 
 		layoutWidth = width;
 		layoutHeight = height;
 		previousDimensions = { width: bitmapWidth, height: bitmapHeight };
-		const widthText = `Width: ${width} px`;
-		const heightText = `Height: ${height} px`;
-		let dimensions = sized
-			? controlLine('w/W', widthText) + '\n' + controlLine('h/H', heightText)
-			: labelIndent + widthText + '\n' + labelIndent + heightText;
-		if (bitmapWidth !== width || bitmapHeight !== height) {
-			dimensions += `\n${labelIndent}Bitmap: ${bitmapWidth} × ${bitmapHeight} px`;
-		}
-		if (dimensionsLine.data !== dimensions) dimensionsLine.data = dimensions;
+		widthLine.value.textContent = width + ' px';
+		heightLine.value.textContent = height + ' px';
+		showRow(bitmapLine, bitmapWidth !== width || bitmapHeight !== height);
+		if (!bitmapLine.line.hidden) bitmapLine.value.textContent = bitmapWidth + ' × ' + bitmapHeight + ' px';
 	}
 
 	function restartSampling() {
-		if (metricsLine.data !== zeroMetrics) metricsLine.data = zeroMetrics;
+		setMetrics(0, 0, '0.00');
 		const focused = document.hasFocus();
 		const rate = focused ? FOCUSED_RATE : UNFOCUSED_RATE;
-		const target = sampling ? `Target    ${rate} u/s (${focused ? 'focused' : 'unfocused'})` : 'Target    Paused';
-		if (targetLine.data !== target) targetLine.data = target;
+		targetLine.textContent = sampling ? 'Target ' + rate + ' u/s · ' + (focused ? 'Focused' : 'Unfocused') : 'Paused';
 		resetSample(performance.now());
 		if (document.hidden) cancelPositionUpdate();
 	}
@@ -1354,6 +1474,10 @@ function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, 
 		queuePosition,
 		syncDimensions,
 		restartSampling,
+		setVisible(visible) {
+			panel.hidden = !visible;
+			if (visible) queueFit();
+		},
 		setSampling(enabled) {
 			if (enabled === sampling) return;
 			sampling = enabled;
