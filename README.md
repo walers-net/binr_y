@@ -1,60 +1,75 @@
 # binr_y
 
-binr_y is a browser script that turns a text message into an animated binary matrix on a 2D canvas. It cycles through the message's UTF-8 bytes from the most significant bit to the least significant bit. The animation refreshes cells at random and can shift the grid in response to mouse movement.
+binr_y is a dependency-free JavaScript renderer for animated backgrounds made of zeros and ones. It draws the grid on an HTML canvas, refreshes individual cells and can shift the grid as the mouse moves. You can set the grid size, colors and fade depth on each edge directly in HTML.
+
+The demo uses the project description as its seed. The same `data-random-string` and grid size reproduce the initial digit pattern. Shades and update positions still vary.
 
 ![Red binr_y title over an animated grid of binary digits fading at the top and bottom](docs/demo.gif)
 
-## Preview and embed
+[Settings reference](docs/settings.md) · [Debug controls](#debug-controls)
 
-Open [index.html](index.html) directly in a browser or serve it over HTTP(S). Press `d` to try the [debug controls](#debug-controls). Closing the overlay resets your changes, so copy any settings you want to keep into the startup options.
+## Quick start
 
-To embed the demo, copy [`css/binr_y.css`](css/binr_y.css) and [`js/binr_y.js`](js/binr_y.js) into your project. Load the stylesheet in the document head. Place the decorative canvas inside the element whose content should appear in front of it, then load the script after the canvas.
+Copy [the stylesheet](css/binr_y.css) and [the production script](js/binr_y.js). Load both in the document head and place the canvas in the body. The deferred script starts each canvas marked with `data-binry`.
 
 ```html
-<link rel="stylesheet" href="./css/binr_y.css">
-<canvas id="binr_y" class="binr_y" aria-hidden="true" hidden></canvas>
-
-<script src="./js/binr_y.js"></script>
-<script>
-  const canvas = document.getElementById('binr_y');
-  const stop = Binry.startBinry(canvas, {
-    mode: 'sized',
-    width: '100%',
-    height: '90%',
-    message: 'binr_y by Pascal Walers',
-    cellSize: 17,
-    edgeRows: { top: 16, bottom: 16 },
-  });
-
-  // Call stop() before removing or reinitializing the canvas.
-</script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Binary matrix</title>
+	<link rel="stylesheet" href="./css/binr_y.css">
+	<script src="./js/binr_y.js" defer></script>
+</head>
+<body>
+	<canvas class="binr_y" data-binry aria-hidden="true" hidden></canvas>
+</body>
+</html>
 ```
 
-The example centers the matrix and fades only the top and bottom edges. The `id` lets the example find the canvas. You can use any unique ID or pass a canvas reference directly. Keep `class="binr_y"` on each canvas so the stylesheet applies.
+This creates a fullscreen grid with 16 px cells, mouse scrolling and no edge fade. Add only the attributes you want to change.
 
-With no options, the renderer fills the viewport with whole cells. The returned function stops the renderer, disconnects its observer and listeners, clears the drawing buffers, and restores the canvas's original inline styles and hidden state.
+## Production and demo scripts
+
+Load **one** script per page. Both support the [manual JavaScript API](docs/settings.md#manual-start-and-cleanup). Both scripts now use `data-random-string` to seed the digits. When upgrading production from build 51, rename `data-message` to `data-random-string`. The text now seeds a pseudorandom sequence instead of repeating its UTF-8 bits. An empty or omitted attribute generates a random 16-bit seed.
+
+| Script | When to use it |
+| --- | --- |
+| [binr_y.js](js/binr_y.js) | Production. This standalone snapshot has no keyboard shortcuts, overlay or performance counters. It is refreshed only on explicit request. |
+| [binr_y.dbg.js](js/binr_y.dbg.js) | Development. Open [index.html](index.html) locally or over HTTP(S) and press `d` to try the controls. Closing the overlay restores the startup settings. |
+
+If you used the old `binr_y.js` for debugging, switch its URL to `js/binr_y.dbg.js`. Save any changes you want to keep in the canvas attributes or manual options.
+
+## Browser compatibility
+
+Both standalone scripts target ES2015 syntax and require Canvas 2D, typed arrays and `requestAnimationFrame`.
+
+- Without `ResizeObserver`, the grid uses its calculated dimensions on startup, window resize and layout changes. External CSS size changes alone are not observed.
+- Mouse events handle scrolling when Pointer Events are unavailable. Older media query listeners support changes to reduced motion. Without `matchMedia`, the script cannot detect that preference.
+- Browsers without Web Animations draw immediately. Use comma-separated `rgba()` colors for older canvas implementations.
+- The script can encode UTF-8 seeds without `TextEncoder`. If Web Crypto is unavailable, the visual seed uses `Math.random()`.
 
 ## Options and layout
 
-| Option | Default | Effect |
-| --- | --- | --- |
-| `mode` | `'fullscreen'` | Cover the viewport, or use `'sized'` for a custom rectangle. |
-| `width` | `'640px'` | Positive width in CSS pixels or as a percentage of the viewport width. |
-| `height` | `'480px'` | Positive height in CSS pixels or as a percentage of the viewport height. |
-| `x` | Centered | Offset from the left in CSS pixels or as a percentage of the viewport width. |
-| `y` | Centered | Offset from the top in CSS pixels or as a percentage of the viewport height. |
-| `message` | `'This is binr_y by Pascal Walers (https://pascal.walers.net)'` | Optional text to encode. Omit it to use the default. An empty string uses `'0'`. |
-| `cellSize` | `16` | Character size, cell side length, and mouse movement threshold in CSS pixels. Accepted range is 12 to 48. |
-| `edgeRows` | `0` | Omit `edgeRows` to skip fade setup, mask calculations and edge animation. Pass one depth for all four sides or set each side separately, for example `edgeRows: { top: 8, right: 4, bottom: 16, left: -1 }`. Omitted sides and sides set to `undefined` stay off until individually enabled. Use `-1` to follow the full grid height for top and bottom or width for left and right as the window resizes. Numeric depths are capped separately on each axis. Overlaps use the nearest selected edge. Zero skips mask generation and animation for that edge. Adjusting all edges leaves zero-depth sides off. |
-| `shades` | Black at 24%, 16%, 12%, and 6% opacity | Pass one to eight CSS colors to replace the default palette. Translucent colors are blended onto the opaque background when the tiles are built. |
-| `background` | `'#e4e4de'` | Opaque canvas background color. Pass the page's background color to blend the canvas into a themed page. |
-| `scroll` | `true` | Allow mouse movement to shift the grid. Set to `false` to disable shifting while keeping random updates active. |
+The [complete settings reference](docs/settings.md) lists all 11 settings, their JavaScript equivalents, accepted values, defaults and fallbacks. This is the demo configuration.
 
-`followPointer` is an alias for `scroll` when `scroll` is omitted.
+```html
+<canvas id="binr_y" class="binr_y" aria-hidden="true" hidden
+	data-binry
+	data-mode="sized"
+	data-width="100%"
+	data-height="90%"
+	data-x="auto"
+	data-y="auto"
+	data-random-string="binr_y animates a grid of zeros and ones on an HTML canvas. Customize the colors, edge fades and mouse movement, or use text to seed the pattern."
+	data-cell-size="15"
+	data-edge-rows='{"top":18,"right":0,"bottom":18,"left":0}'
+	data-background="#e4e4de"
+	data-shades='["rgb(0 0 0 / 24%)","rgb(0 0 0 / 16%)","rgb(0 0 0 / 12%)","rgb(0 0 0 / 6%)"]'
+	data-scroll="true"></canvas>
+```
 
-In sized mode, percentages use the viewport width or height. Each dimension rounds up to a whole cell, capped at the largest whole-cell size that fits. An omitted `x` or `y` centers the rounded rectangle on that axis. Explicit offsets are measured from the left or top and may extend outside the viewport. In fullscreen mode, the rounded grid starts at the top-left and the sized layout settings are ignored. If either viewport dimension is too small for one cell, the matrix stops drawing.
-
-At a 1280 × 800 CSS-pixel viewport, the example above produces a 1275 × 731 px canvas starting at x=2.5 px, y=34.5 px.
+The matrix is centered and fades only at the top and bottom. At a 1280 × 800 CSS-pixel viewport, the grid rounds to 1275 × 720 px and starts at x=2.5 px, y=40 px. Remove `data-background` and `data-shades` to inherit the [CSS theme](#theme-and-fonts).
 
 ## Canvas styling and layout
 
@@ -87,7 +102,7 @@ Load your overrides after `binr_y.css` and before starting the renderer. For exa
 
 ```css
 .binr_y {
-  --binr-y-shades: rgb(0 0 0 / 40%) | rgb(0 0 0 / 30%) | rgb(0 0 0 / 20%) | rgb(0 0 0 / 10%);
+	--binr-y-shades: rgb(0 0 0 / 40%) | rgb(0 0 0 / 30%) | rgb(0 0 0 / 20%) | rgb(0 0 0 / 10%);
 }
 ```
 
@@ -98,17 +113,17 @@ Load your overrides after `binr_y.css` and before starting the renderer. For exa
 | `font-family` | Matrix digits. Defaults to `monospace`. The `cellSize` option sets the digit size. |
 | `--binr-y-font-family` | Debug overlay only. Defaults to `monospace`. |
 
-Explicit `background` and `shades` options override the CSS colors. Restart the renderer to pick up new color values.
+Canvas attributes or manual options take precedence over CSS, followed by built-in defaults. An invalid palette length falls back to the entire next palette. An invalid shade uses the corresponding fallback shade, cycling through shorter fallback palettes. Restart the renderer to pick up new color values.
 
 ### Upgrading to build 44
 
 - Load the updated stylesheet alongside the script. Fixed positioning, stacking and pointer handling moved from JavaScript to `.binr_y`.
 - Remove `data-demo` from the canvas. The lighter demo palette is now the default. If your page uses a different background, set `--binr-y-background` explicitly.
-- For older module or classic bundle integrations, use the single script and `Binry.startBinry` call shown above. The script includes the debug controls.
+- For older module or classic bundle integrations, choose one of the [two standalone scripts](#production-and-demo-scripts).
 
 ## Debug controls
 
-Press `d` to open the overlay. Press it again to close the overlay and restore the original settings.
+With `binr_y.dbg.js` loaded, press `d` to open the overlay. Press it again to close the overlay and restore the original settings.
 
 | Key | Action while the overlay is open |
 | --- | --- |
@@ -138,8 +153,10 @@ The renderer refreshes counters about once per second while the overlay is open,
 
 | File | Role |
 | --- | --- |
+| [`docs/settings.md`](docs/settings.md) | Canvas attributes, options, defaults and examples. |
 | [`index.html`](index.html) | Demo markup and matrix configuration. |
 | [`css/base.css`](css/base.css) | Demo layout and page typography. |
 | [`css/binr_y.css`](css/binr_y.css) | Canvas layout, matrix font and default colors. |
-| [`js/binr_y.js`](js/binr_y.js) | Renderer with interactive layout controls and performance counters. |
+| [`js/binr_y.js`](js/binr_y.js) | Standalone production snapshot, updated on request. |
+| [`js/binr_y.dbg.js`](js/binr_y.dbg.js) | Renderer with interactive layout controls and performance counters. |
 

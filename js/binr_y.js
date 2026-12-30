@@ -1,31 +1,32 @@
 /**
- * @file binr_y — Real-time Canvas 2D animation of a binary matrix encoded from UTF-8 text.
+ * @file binr_y animates a grid of zeros and ones on an HTML canvas.
+ * Text or a random 16-bit seed determines the initial digit pattern.
+ * Options control colors, edge fades and mouse-driven scrolling.
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1218 (45)
+ * @version v26.1230 (54)
  */
 
 const Binry = (() => {
 'use strict';
 
 const DEFAULT_SHADES = [
-	'rgb(0 0 0 / 24%)',
-	'rgb(0 0 0 / 16%)',
-	'rgb(0 0 0 / 12%)',
-	'rgb(0 0 0 / 6%)',
+	'rgba(0, 0, 0, 0.24)',
+	'rgba(0, 0, 0, 0.16)',
+	'rgba(0, 0, 0, 0.12)',
+	'rgba(0, 0, 0, 0.06)',
 ];
 const FOCUSED_RATE = 60;
 const UNFOCUSED_RATE = 30;
 const FOCUSED_PERIOD = 1000 / FOCUSED_RATE;
 const UNFOCUSED_PERIOD = 1000 / UNFOCUSED_RATE;
 const FRAME_TOLERANCE = 0.5;
-const MAX_PIXELS = 1_500_000;
+const MAX_PIXELS = 1500000;
 const UPDATE_RATIO = 0.05;
 const SCROLL_INTERVAL = 96;
 const STRIP_ROWS = 4;
 const EDGE_NAMES = ['top', 'right', 'bottom', 'left'];
-const ALL_EDGES = new Set(EDGE_NAMES);
 const NO_FADE = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const EDGE_UPDATE_INTERVAL = 120;
 const MIN_CELL_SIZE = 12;
@@ -36,6 +37,7 @@ const DEFAULT_BACKGROUND = '#e4e4de';
 const CANVAS_STYLE_PROPERTIES = ['visibility', 'top', 'left', 'width', 'height'];
 const stackingParents = new WeakMap();
 
+// Sibling canvases share a stacking context. Only the last cleanup restores the original style.
 function isolateParent(parent) {
 	if (!parent) return () => {};
 
@@ -60,19 +62,10 @@ function isolateParent(parent) {
 	};
 }
 
-function layoutLength(value, name, minimum, fallback) {
+function layoutLength(value, minimum, fallback) {
 	const valid = typeof value === 'string' && /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|%)$/.test(value);
 	const amount = valid ? Number.parseFloat(value) : NaN;
-	if (!Number.isFinite(amount) || amount <= minimum) {
-		if (fallback !== undefined) return fallback;
-		throw new RangeError(`${name} must be a ${minimum === 0 ? 'positive ' : ''}length with a px or % suffix`);
-	}
-
-	return value;
-}
-
-function moveLength(length, offset) {
-	return offset ? `calc(${length} ${offset < 0 ? '-' : '+'} ${Math.abs(offset)}px)` : length;
+	return Number.isFinite(amount) && amount > minimum ? value : fallback;
 }
 
 function viewportLength(length, limit) {
@@ -86,115 +79,143 @@ function gridLength(requested, limit, cellSize) {
 	return Math.min(requestedCells, fittingCells) * cellSize;
 }
 
-function resizeOffset(length, offset, limit, step, cellSize) {
-	const base = viewportLength(length, limit);
-	const current = gridLength(base + offset, limit, cellSize);
-	const next = gridLength(current + step, limit, cellSize);
-	return next === current ? offset : next - base;
-}
-
+// Keep full-depth edges unbounded until the grid dimensions are known after each resize.
 function parseEdgeDepths(edgeRows) {
 	const perEdge = edgeRows !== null && typeof edgeRows === 'object' && !Array.isArray(edgeRows);
-	if (perEdge && Object.keys(edgeRows).some(name => !EDGE_NAMES.includes(name))) {
-		throw new RangeError('Unknown edge in edgeRows');
-	}
 	const values = {};
 	for (const name of EDGE_NAMES) {
-		if (perEdge && (!Object.hasOwn(edgeRows, name) || edgeRows[name] === undefined)) {
-			values[name] = 0;
-			continue;
-		}
-		const value = perEdge ? edgeRows[name] : edgeRows;
-		if (!Number.isSafeInteger(value) || value < -1) {
-			throw new RangeError('Edge depths must be -1 or non-negative integers');
-		}
-		values[name] = value === -1 ? Infinity : value;
+		const value = perEdge ? (Object.prototype.hasOwnProperty.call(edgeRows, name) ? edgeRows[name] : 0) : edgeRows;
+		values[name] = value === -1 ? Infinity : Number.isSafeInteger(value) && value > 0 ? value : 0;
 	}
 	return EDGE_NAMES.some(name => values[name]) ? values : NO_FADE;
 }
 
-// Start an independent renderer and return its cleanup function.
-function startBinry(canvas, {
-	mode = 'fullscreen',
-	width: displayWidth = DEFAULT_WIDTH,
-	height: displayHeight = DEFAULT_HEIGHT,
-	x,
-	y,
-	message = 'This is binr_y by Pascal Walers (https://pascal.walers.net)',
-	cellSize = 16,
-	edgeRows = 0,
-	shades,
-	background,
-	followPointer = true,
-	scroll = followPointer,
-} = {}) {
-	if (mode !== 'fullscreen' && mode !== 'sized') {
-		throw new RangeError('mode must be fullscreen or sized');
+function resolveColors(options, theme, context) {
+	// Canvas ignores invalid assignments. Two starting colors distinguish rejection from a valid match.
+	function valid(color) {
+		if (typeof color !== 'string' || !color.trim()) return false;
+		context.fillStyle = '#000000';
+		context.fillStyle = color;
+		const first = context.fillStyle;
+		context.fillStyle = '#ffffff';
+		context.fillStyle = color;
+		return context.fillStyle === first;
 	}
 
-	const initialSized = mode === 'sized';
-	const initialScroll = scroll;
-	const initialCellSize = cellSize;
-	let sized = initialSized;
-	const initialDepths = edgeRows === 0 ? NO_FADE : parseEdgeDepths(edgeRows);
-	let depths = initialDepths;
-	let muted = false;
-	let editEdge = 'all';
-	// Keep the debug selection separate so toggling a side preserves its depth.
-	const initialEdges = typeof edgeRows === 'object'
-		? new Set(EDGE_NAMES.filter(name => initialDepths[name] > 0))
-		: ALL_EDGES;
-	let enabledEdges = initialEdges;
-	let edgeMask;
-	let nextEdgeUpdate = 0;
-	// Keep valid options for the debug layout switch. Fullscreen can use defaults for invalid options.
-	const sizedWidth = layoutLength(displayWidth, 'width', 0, initialSized ? undefined : DEFAULT_WIDTH);
-	const sizedHeight = layoutLength(displayHeight, 'height', 0, initialSized ? undefined : DEFAULT_HEIGHT);
-	const sizedLeft = x === undefined ? null : layoutLength(x, 'x', -Infinity, initialSized ? undefined : null);
-	const sizedTop = y === undefined ? null : layoutLength(y, 'y', -Infinity, initialSized ? undefined : null);
-	let offsetX = 0;
-	let offsetY = 0;
-	let widthOffset = 0;
-	let heightOffset = 0;
-
-	const theme = getComputedStyle(canvas);
-	const fontFamily = theme.getPropertyValue('--binr-y-font-family').trim() || 'monospace';
-
-	// Explicit colors take precedence over the canvas theme and built-in defaults.
-	if (shades === undefined) {
-		const palette = theme.getPropertyValue('--binr-y-shades').trim();
-		shades = palette ? palette.split('|').map(color => color.trim()) : DEFAULT_SHADES;
-	}
-	if (background === undefined) {
-		background = theme.getPropertyValue('--binr-y-background').trim() || DEFAULT_BACKGROUND;
+	// A bad palette length replaces the whole palette. A bad color replaces only its slot.
+	function palette(colors, fallback) {
+		if (!Array.isArray(colors) || !colors.length || colors.length > 8) return fallback;
+		return Array.from(colors, (color, index) => valid(color) ? color : fallback[index % fallback.length]);
 	}
 
-	if (!Array.isArray(shades) || shades.length < 1 || shades.length > 8) {
-		throw new RangeError('shades must contain one to eight colors');
-	}
-	if (!Number.isFinite(cellSize) || cellSize < MIN_CELL_SIZE || cellSize > MAX_CELL_SIZE) {
-		throw new RangeError(`cellSize must be between ${MIN_CELL_SIZE} and ${MAX_CELL_SIZE} CSS pixels`);
+	const cssBackground = theme.getPropertyValue('--binr-y-background').trim();
+	const cssShades = theme.getPropertyValue('--binr-y-shades').trim();
+	const themed = cssShades ? palette(cssShades.split('|').map(color => color.trim()), DEFAULT_SHADES) : DEFAULT_SHADES;
+	const background = valid(options.background) ? options.background
+		: valid(cssBackground) ? cssBackground : DEFAULT_BACKGROUND;
+	return { background, shades: palette(options.shades, themed) };
+}
+
+function resolveSettings(options, theme, context) {
+	if (!options || typeof options !== 'object' || Array.isArray(options)) options = {};
+	const { cellSize, edgeRows, message, scroll, followPointer } = options;
+	const { background, shades } = resolveColors(options, theme, context);
+	const pointer = typeof followPointer === 'boolean' ? followPointer : true;
+	return {
+		sized: options.mode === 'sized',
+		width: layoutLength(options.width, 0, DEFAULT_WIDTH),
+		height: layoutLength(options.height, 0, DEFAULT_HEIGHT),
+		left: layoutLength(options.x, -Infinity, null),
+		top: layoutLength(options.y, -Infinity, null),
+		message: typeof message === 'string' ? message : '',
+		cellSize: Number.isFinite(cellSize) && cellSize >= MIN_CELL_SIZE && cellSize <= MAX_CELL_SIZE ? cellSize : 16,
+		scroll: typeof scroll === 'boolean' ? scroll : pointer,
+		depths: parseEdgeDepths(edgeRows),
+		background, shades,
+	};
+}
+
+function sourceBytes(message) {
+	if (message) {
+		if (typeof TextEncoder === 'function') return new TextEncoder().encode(message);
+
+		// Encode Unicode scalar values, replacing isolated surrogates as TextEncoder does.
+		const bytes = [];
+		for (const character of message) {
+			const code = character.codePointAt(0);
+			if (code < 128) bytes.push(code);
+			else if (code < 2048) bytes.push(192 | code >> 6, 128 | code & 63);
+			else if (code >= 0xd800 && code <= 0xdfff) bytes.push(239, 191, 189);
+			else if (code < 65536) bytes.push(224 | code >> 12, 128 | code >> 6 & 63, 128 | code & 63);
+			else bytes.push(240 | code >> 18, 128 | code >> 12 & 63, 128 | code >> 6 & 63, 128 | code & 63);
+		}
+		return new Uint8Array(bytes);
 	}
 
-	shades = [...shades];
+	// Keep the fallback at exactly 16 bits, including leading zeroes.
+	const seed = new Uint8Array(2);
+	if (typeof crypto !== 'undefined' && crypto.getRandomValues) return crypto.getRandomValues(seed);
+	// Only the visual pattern depends on this seed.
+	seed[0] = Math.floor(Math.random() * 256);
+	seed[1] = Math.floor(Math.random() * 256);
+	return seed;
+}
 
+// Expand short seeds into a continuous sequence to avoid tiling the input bits across the grid.
+function createBitStream(bytes) {
+	// Fold the entire seed into one FNV-1a state, including any leading zeroes.
+	let state = 0x811c9dc5;
+	for (const byte of bytes) state = Math.imul(state ^ byte, 0x01000193);
+
+	// Consume all 32 bits of each Mulberry32 word before generating the next.
+	let word = 0;
+	let remaining = 0;
+	return function nextBit() {
+		if (!remaining) {
+			state = (state + 0x6d2b79f5) | 0;
+			let value = Math.imul(state ^ (state >>> 15), state | 1);
+			value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+			word = value ^ (value >>> 14);
+			remaining = 32;
+		}
+		return (word >>> --remaining) & 1;
+	};
+}
+
+/**
+ * Start a renderer with its own grid, animation loop and event listeners.
+ * @param {HTMLCanvasElement} canvas Target for the matrix.
+ * @param {object} [options] Startup settings described in docs/settings.md.
+ * @returns {() => void} Idempotent cleanup to call before reusing the canvas.
+ */
+function startBinry(canvas, options) {
 	const context = canvas.getContext('2d', { alpha: false });
 	const atlas = document.createElement('canvas');
 	const atlasContext = atlas.getContext('2d', { alpha: false });
+	if (!context || !atlasContext) return () => {};
 
-	if (!context || !atlasContext) {
-		canvas.hidden = true;
-		return () => {};
+	const theme = getComputedStyle(canvas);
+	const {
+		sized, scroll, cellSize, depths,
+		width: sizedWidth, height: sizedHeight, left: sizedLeft, top: sizedTop,
+		message, shades, background,
+	} = resolveSettings(options, theme, atlasContext);
+	let edgeMask;
+	let nextEdgeUpdate = 0;
+	const motion = typeof matchMedia === 'function'
+		? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+	const initiallyHidden = canvas.hidden;
+	const cleanups = [];
+	let stopped = false;
+
+	// Explicit removal also works in browsers that ignore abort signals on listeners.
+	function listen(target, type, callback) {
+		target.addEventListener(type, callback);
+		cleanups.push(() => target.removeEventListener(type, callback));
 	}
 
-	const motion = matchMedia('(prefers-reduced-motion: reduce)');
-	const initiallyHidden = canvas.hidden;
-	const listeners = new AbortController();
-	const { signal } = listeners;
-
-	// Stream the message's UTF-8 bits most significant first.
-	const source = new TextEncoder().encode(message || '0');
-	const bitCount = source.length * 8;
+	// Keep the stream alive across resizes and scrolling so new cells continue the sequence.
+	const nextBit = createBitStream(sourceBytes(message));
 
 	// CSS dimensions determine the grid; bitmap dimensions can be smaller.
 	let layoutWidth = 0;
@@ -213,12 +234,10 @@ function startBinry(canvas, {
 	let strip;
 	let cellCount = 0;
 	let updatesPerTick = 0;
-	let bitIndex = 0;
 
 	let animationFrame;
 	let focused = document.hasFocus();
 	let nextFrameAt;
-	let rebuildFrame;
 
 	let pointerX;
 	let pointerY;
@@ -226,19 +245,13 @@ function startBinry(canvas, {
 	let originY;
 	let nextScrollAt = 0;
 
-	let debug;
-	let awaitingFirstTile = false;
 	let ready = false;
 	let appearAnimation;
 	let resizeAnimation;
 
+	// The packed value doubles as an atlas index. Each shade has adjacent tiles for zero and one.
 	function nextCell() {
-		const byte = source[bitIndex >>> 3];
-		const bit = (byte >>> (7 - (bitIndex & 7))) & 1;
-
-		if (++bitIndex === bitCount) bitIndex = 0;
-
-		return (Math.floor(Math.random() * shades.length) << 1) | bit;
+		return (Math.floor(Math.random() * shades.length) << 1) | nextBit();
 	}
 
 	function buildAtlas() {
@@ -264,22 +277,21 @@ function startBinry(canvas, {
 	}
 
 	function visibleDepths() {
-		if (depths === NO_FADE || muted) return NO_FADE;
+		if (depths === NO_FADE) return NO_FADE;
 		const values = {};
 		for (const name of EDGE_NAMES) {
-			values[name] = depths[name] && enabledEdges.has(name) ? Math.min(depths[name], edgeLimit(name)) : 0;
+			values[name] = Math.min(depths[name], edgeLimit(name));
 		}
 		return values;
 	}
 
 	function updateEdgeMask() {
 		const depth = visibleDepths();
-		debug?.setEdges(depth, editEdge);
 		if (!EDGE_NAMES.some(name => depth[name])) {
 			edgeMask = undefined;
 			return;
 		}
-		if (edgeMask?.columns === columns && edgeMask.rows === rows
+		if (edgeMask && edgeMask.columns === columns && edgeMask.rows === rows
 			&& EDGE_NAMES.every(name => edgeMask.depth[name] === depth[name])) return;
 
 		// Start with a repeatable pattern whose density increases inward.
@@ -297,6 +309,7 @@ function startBinry(canvas, {
 			if (start >= end) return;
 			const length = end - start;
 			const coverage = (distance + 0.5) / limit;
+			// Scale coverage to the unsigned 32-bit range used by the position hash below.
 			const cutoff = coverage * 0x100000000;
 			const salt = Math.imul(id, 0x85ebca6b);
 			const visible = new Uint8Array(Math.ceil(length / 8));
@@ -317,12 +330,12 @@ function startBinry(canvas, {
 			if (d < depth.left) addBand(vertical, d, d, -2 * d - 1, depth.left);
 			if (d < depth.right) addBand(vertical, columns - 1 - d, d, -2 * d - 2, depth.right);
 		}
-		// Keep row then column order so seeded swaps use the same random sequence.
+		// Visit rows before columns to keep the swap order stable in seeded benchmarks.
 		function addSwap(band) {
 			if (band.length >= 2) swaps.push(band);
 		}
-		horizontal?.forEach(addSwap);
-		vertical?.forEach(addSwap);
+		if (horizontal) horizontal.forEach(addSwap);
+		if (vertical) vertical.forEach(addSwap);
 		edgeMask = { depth, columns, rows, horizontal, vertical, swaps };
 		nextEdgeUpdate = 0;
 	}
@@ -331,6 +344,7 @@ function startBinry(canvas, {
 		return (visible[i >>> 3] & (1 << (i & 7))) !== 0;
 	}
 
+	// Swap adjacent visible and hidden cells to move the fade without changing its density.
 	function animateEdges() {
 		const now = performance.now();
 		if (now < nextEdgeUpdate) return;
@@ -356,8 +370,6 @@ function startBinry(canvas, {
 	}
 
 	function drawTile(column, row, value) {
-		// Only the first tile drawn in a sampled update changes the FPS count.
-		if (awaitingFirstTile) awaitingFirstTile = false;
 		const left = columnEdges[column];
 		const top = rowEdges[row];
 		const width = columnEdges[column + 1] - left;
@@ -370,10 +382,10 @@ function startBinry(canvas, {
 	}
 
 	function drawCell(column, row, value, cleared = false) {
-		let band = edgeMask?.horizontal?.[row];
+		let band = edgeMask && edgeMask.horizontal && edgeMask.horizontal[row];
 		let offset = column;
 		if (!band || column < band.start || column >= band.start + band.length) {
-			band = edgeMask?.vertical?.[column];
+			band = edgeMask && edgeMask.vertical && edgeMask.vertical[column];
 			offset = row;
 		}
 		if (band) {
@@ -428,11 +440,10 @@ function startBinry(canvas, {
 
 		layoutWidth = nextWidth;
 		layoutHeight = nextHeight;
-		cancelGridRebuild();
-		rebuildGrid(true);
+		rebuildGrid();
 	}
 
-	function rebuildGrid(preserveCells = false) {
+	function rebuildGrid() {
 		strip = undefined;
 		if (!layoutWidth || !layoutHeight) {
 			canvas.width = 0;
@@ -455,7 +466,7 @@ function startBinry(canvas, {
 		origin = 0;
 		const previousCells = cells;
 		const previousColumns = columns;
-		const previousRows = preserveCells ? rows : 0;
+		const previousRows = rows;
 		// Layout snaps both axes to whole cells. Account for fractional CSS pixel rounding.
 		columns = Math.round(layoutWidth / cellSize);
 		rows = Math.round(layoutHeight / cellSize);
@@ -467,11 +478,11 @@ function startBinry(canvas, {
 		// Cache shared bitmap boundaries so drawing never rounds each cell separately.
 		columnEdges = Uint32Array.from(
 			{ length: columns + 1 },
-			(_, column) => Math.round(column * pixelCellWidth),
+			(_, column) => Math.round(column * pixelCellWidth)
 		);
 		rowEdges = Uint32Array.from(
 			{ length: rows + 1 },
-			(_, row) => Math.round(row * pixelCellHeight),
+			(_, row) => Math.round(row * pixelCellHeight)
 		);
 
 		// Invalidate the tiles so hidden resizes never allocate a drawing bitmap.
@@ -485,6 +496,7 @@ function startBinry(canvas, {
 			const rowStart = row * columns;
 			const previousRowStart = row * previousColumns;
 			for (let column = 0; column < columns; column++) {
+				// Read through the old scroll origin so overlapping cells retain their screen positions.
 				const value = row < previousRows && column < previousColumns
 					? unpack(previousCells, (previousOrigin + previousRowStart + column) % previousCount)
 					: nextCell();
@@ -493,32 +505,6 @@ function startBinry(canvas, {
 		}
 
 		syncVisibility(true);
-	}
-
-	function queueGridRebuild() {
-		if (rebuildFrame !== undefined || !layoutWidth || !layoutHeight) return;
-
-		// A cell-size change can leave the snapped canvas dimensions unchanged.
-		rebuildFrame = requestAnimationFrame(() => {
-			rebuildFrame = undefined;
-			rebuildGrid();
-		});
-	}
-
-	function cancelGridRebuild() {
-		if (rebuildFrame === undefined) return;
-
-		cancelAnimationFrame(rebuildFrame);
-		rebuildFrame = undefined;
-	}
-
-	function setCellSize(size) {
-		if (cellSize === size) return;
-
-		cellSize = size;
-		applyLayout();
-		debug?.setFontSize(size);
-		queueGridRebuild();
 	}
 
 	function scrollBinry() {
@@ -541,9 +527,10 @@ function startBinry(canvas, {
 		if (shiftX) originX = x;
 		if (shiftY) originY = y;
 
+		// Move the logical origin instead of copying the grid. Adding two cycles keeps the remainder nonnegative.
 		origin = (origin - shiftY * columns - shiftX + 2 * cellCount) % cellCount;
 
-		// Preserve the original traversal order for UTF-8 bits and random shades.
+		// Preserve the original traversal order for seeded digits and random shades.
 		const newRow = shiftY > 0 ? 0 : rows - 1;
 		const newColumn = shiftX > 0 ? 0 : columns - 1;
 		if (shiftX) {
@@ -594,7 +581,7 @@ function startBinry(canvas, {
 
 	function paintShift(dx, dy) {
 		// The mask stays fixed on screen. Only copy overlapping opaque cells.
-		const { top, bottom, left, right } = edgeMask?.depth ?? NO_FADE;
+		const { top, bottom, left, right } = edgeMask ? edgeMask.depth : NO_FADE;
 		const uniform = (!dx || bitmapWidth % columns === 0) && (!dy || bitmapHeight % rows === 0);
 		const x0 = left + (uniform && dx > 0 ? 1 : 0);
 		const x1 = columns - right - (uniform && dx < 0 ? 1 : 0);
@@ -604,6 +591,7 @@ function startBinry(canvas, {
 			drawGrid();
 			return;
 		}
+		// A bitmap copy is exact only when cells span equal pixel counts along each shifted axis.
 		if (uniform) {
 			const w = columnEdges[x1] - columnEdges[x0];
 			const h = rowEdges[y1] - rowEdges[y0];
@@ -617,7 +605,6 @@ function startBinry(canvas, {
 			}
 			paintStrips(x0, y0, x1, y1);
 		}
-		awaitingFirstTile = false;
 		for (let row = 0; row < rows; row++) {
 			if (row < y0 || row >= y1) {
 				paintSpan(row, 0, columns);
@@ -661,6 +648,7 @@ function startBinry(canvas, {
 		const byteIndex = index >>> 1;
 		const shift = (index & 1) << 2;
 		const packed = cells[byteIndex];
+		// Skip the draw when both the digit and its shade are unchanged.
 		if (((packed >>> shift) & 15) === value) return;
 
 		cells[byteIndex] = (packed & ~(15 << shift)) | (value << shift);
@@ -669,7 +657,8 @@ function startBinry(canvas, {
 	}
 
 	function updateGrid() {
-		if (edgeMask?.swaps.length) animateEdges();
+		if (edgeMask && edgeMask.swaps.length) animateEdges();
+		// A shift already repaints the exposed cells. Defer random updates to the next tick.
 		if (scrollBinry()) return;
 
 		// Update a small sample instead of repainting the entire background.
@@ -699,7 +688,6 @@ function startBinry(canvas, {
 
 	function syncAnimation() {
 		const active = canAnimate();
-		debug?.setSampling(active);
 		if (!active) {
 			stopAnimation();
 		} else if (animationFrame === undefined) {
@@ -710,34 +698,25 @@ function startBinry(canvas, {
 	function renderFrame(now) {
 		animationFrame = undefined;
 		if (!canAnimate()) {
-			debug?.setSampling(false);
 			stopAnimation();
 			return;
 		}
 
-		nextFrameAt ??= now;
+		if (nextFrameAt === undefined) nextFrameAt = now;
 		const frameTime = now + FRAME_TOLERANCE;
 		if (frameTime >= nextFrameAt) {
 			const period = focused ? FOCUSED_PERIOD : UNFOCUSED_PERIOD;
 			// Keep the cadence anchored and skip missed frames without catching up.
 			nextFrameAt += (Math.floor((frameTime - nextFrameAt) / period) + 1) * period;
-			if (debug) {
-				awaitingFirstTile = true;
-				const start = performance.now();
-				updateGrid();
-				debug.recordUpdate(start, !awaitingFirstTile);
-			} else {
-				updateGrid();
-			}
+			updateGrid();
 		}
 
 		animationFrame = requestAnimationFrame(renderFrame);
 	}
 
 	function syncVisibility(redraw = false) {
-		if (depths === NO_FADE || muted) {
+		if (depths === NO_FADE) {
 			edgeMask = undefined;
-			debug?.setEdges(NO_FADE, editEdge);
 		} else if (redraw || !cellCount) {
 			updateEdgeMask();
 		}
@@ -745,8 +724,8 @@ function startBinry(canvas, {
 		// Free both drawing surfaces while hidden. Keep the grid and edge mask.
 		if (document.hidden) {
 			strip = undefined;
-			appearAnimation?.cancel();
-			resizeAnimation?.cancel();
+			if (appearAnimation) appearAnimation.cancel();
+			if (resizeAnimation) resizeAnimation.cancel();
 			if (canvas.width || canvas.height) canvas.width = canvas.height = 0;
 			if (atlas.width || atlas.height) atlas.width = atlas.height = 0;
 		} else if (cellCount && (redraw || !canvas.width || !canvas.height || !atlas.width || !atlas.height)) {
@@ -759,8 +738,8 @@ function startBinry(canvas, {
 				ready = true;
 				canvas.style.setProperty('visibility', 'visible');
 				canvas.classList.add('is-ready');
-				if (!motion.matches) {
-					appearAnimation = canvas.animate?.([{ opacity: 0 }, { opacity: 1 }], {
+				if (!motion.matches && canvas.animate) {
+					appearAnimation = canvas.animate([{ opacity: 0 }, { opacity: 1 }], {
 						duration: 400,
 						easing: 'ease-out',
 					});
@@ -768,188 +747,20 @@ function startBinry(canvas, {
 			}
 		}
 
-		debug?.syncDimensions(layoutWidth, layoutHeight);
 		syncAnimation();
 	}
 
 	function trackPointer({ pointerType, clientX, clientY }) {
-		if (pointerType !== 'mouse' || animationFrame === undefined) return;
+		if ((pointerType && pointerType !== 'mouse') || animationFrame === undefined) return;
 
 		pointerX = clientX;
 		pointerY = clientY;
-		originX ??= clientX;
-		originY ??= clientY;
+		if (originX === undefined) originX = clientX;
+		if (originY === undefined) originY = clientY;
 	}
 
-	function syncPointerListeners() {
-		if (scroll) {
-			window.addEventListener('pointermove', trackPointer, { passive: true, signal });
-			document.documentElement.addEventListener('pointerleave', resetPointer, { signal });
-		} else {
-			window.removeEventListener('pointermove', trackPointer);
-			document.documentElement.removeEventListener('pointerleave', resetPointer);
-			resetPointer();
-		}
-	}
-
-	function toggleDebug() {
-		if (!debug) {
-			debug = openDebugPanel(canvas, {
-				fontFamily, layoutWidth, layoutHeight,
-				sized, scroll, cellSize, editEdge, depth: visibleDepths(), sampling: canAnimate(),
-			});
-			return;
-		}
-
-		debug.close();
-		debug = undefined;
-
-		// Debug settings are temporary. Restore the caller's layout and options.
-		if (sized !== initialSized || offsetX || offsetY || widthOffset || heightOffset) {
-			sized = initialSized;
-			offsetX = offsetY = 0;
-			widthOffset = heightOffset = 0;
-			applyLayout();
-			resetPointer();
-		}
-		if (scroll !== initialScroll) {
-			scroll = initialScroll;
-			syncPointerListeners();
-		}
-		setCellSize(initialCellSize);
-		editEdge = 'all';
-		if (depths !== initialDepths || enabledEdges !== initialEdges || muted) {
-			enabledEdges = initialEdges;
-			depths = initialDepths;
-			muted = false;
-			syncVisibility(true);
-		}
-	}
-
-	function handleDebugKey(event) {
-		const key = event.key.toLowerCase();
-		if ((!debug && key !== 'd') || (event.repeat && key === 'd')) return;
-		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey
-			|| event.target?.isContentEditable || event.target?.closest?.('input, textarea, select')) return;
-
-		if (key === 'd') {
-			toggleDebug();
-			return;
-		}
-
-		const horizontalMove = key === 'arrowleft' || key === 'arrowright';
-		const moveKey = horizontalMove || key === 'arrowup' || key === 'arrowdown';
-		const resizeKey = key === 'w' || key === 'h';
-		const edgeKey = key === '8' || key === '2';
-		if (event.repeat && !moveKey && !resizeKey && !edgeKey && key !== 'm') return;
-
-		if (key === 'm') {
-			const step = event.key === 'm' ? -1 : 1;
-			setCellSize(Math.min(MAX_CELL_SIZE, Math.max(MIN_CELL_SIZE, cellSize + step)));
-			return;
-		}
-
-		if (key === 's') {
-			scroll = !scroll;
-			syncPointerListeners();
-			debug.setScroll(scroll);
-			return;
-		}
-
-		if (key === 'e') {
-			editEdge = EDGE_NAMES[EDGE_NAMES.indexOf(editEdge) + 1] ?? 'all';
-			debug.setEdges(visibleDepths(), editEdge);
-			return;
-		}
-
-		const edge = EDGE_NAMES.find(name => name[0] === key);
-		if (edge) {
-			enabledEdges = new Set(enabledEdges);
-			if (enabledEdges.has(edge) && depths[edge]) enabledEdges.delete(edge);
-			else {
-				enabledEdges.add(edge);
-				if (!depths[edge]) depths = { ...depths, [edge]: 16 };
-			}
-			syncVisibility(true);
-			return;
-		}
-
-		if (key === 'x') {
-			if (![...enabledEdges].some(name => depths[name])) {
-				depths = { ...depths };
-				for (const name of enabledEdges) depths[name] = 16;
-				muted = false;
-			} else {
-				muted = !muted;
-			}
-			syncVisibility(true);
-			return;
-		}
-
-		if (edgeKey) {
-			const step = key === '8' ? 1 : -1;
-			const next = { ...depths };
-			for (const name of editEdge === 'all' ? enabledEdges : [editEdge]) {
-				if (editEdge === 'all' && !depths[name]) continue;
-				const limit = edgeLimit(name);
-				const current = Math.min(depths[name], limit);
-				const value = Math.max(0, Math.min(limit, current + step));
-				if (value !== current) next[name] = value;
-			}
-			if (editEdge === 'all' && ![...enabledEdges].some(name => next[name] !== depths[name])) return;
-			if (editEdge !== 'all' && next[editEdge] && !enabledEdges.has(editEdge)) {
-				enabledEdges = new Set(enabledEdges).add(editEdge);
-			}
-			depths = EDGE_NAMES.some(name => next[name]) ? next : NO_FADE;
-			muted = false;
-			syncVisibility(true);
-			return;
-		}
-
-		if (key === 'f') {
-			sized = !sized;
-			applyLayout();
-			resetPointer();
-			debug.setLayout(sized);
-			return;
-		}
-
-		if (resizeKey && sized) {
-			event.preventDefault();
-			const step = event.key === key ? -cellSize : cellSize;
-			const { clientWidth, clientHeight } = document.documentElement;
-
-			if (key === 'w') {
-				const next = resizeOffset(sizedWidth, widthOffset, clientWidth, step, cellSize);
-				if (next === widthOffset) return;
-				widthOffset = next;
-			} else {
-				const next = resizeOffset(sizedHeight, heightOffset, clientHeight, step, cellSize);
-				if (next === heightOffset) return;
-				heightOffset = next;
-			}
-
-			applyLayout();
-			resetPointer();
-			debug.queuePosition();
-			return;
-		}
-
-		if (moveKey && sized) {
-			event.preventDefault();
-			const step = event.shiftKey ? 10 : 1;
-			if (horizontalMove) {
-				offsetX += key === 'arrowleft' ? -step : step;
-			} else {
-				offsetY += key === 'arrowup' ? -step : step;
-			}
-
-			applyPosition(canvas.style.getPropertyValue('width'), canvas.style.getPropertyValue('height'));
-			debug.queuePosition();
-		}
-	}
-
-	const observer = new ResizeObserver(([entry]) => resize(entry.contentRect));
+	const observer = typeof ResizeObserver === 'function'
+		? new ResizeObserver(([entry]) => resize(entry.contentRect)) : null;
 	const previousLayout = CANVAS_STYLE_PROPERTIES.map(property => [
 		property,
 		canvas.style.getPropertyValue(property),
@@ -958,16 +769,16 @@ function startBinry(canvas, {
 	const restoreParent = isolateParent(canvas.parentElement);
 
 	function applyPosition(width, height) {
-		const left = sizedLeft ?? `calc((100% - ${width}) / 2)`;
-		const top = sizedTop ?? `calc((100% - ${height}) / 2)`;
-		canvas.style.setProperty('top', sized ? moveLength(top, offsetY) : '0px');
-		canvas.style.setProperty('left', sized ? moveLength(left, offsetX) : '0px');
+		const left = sizedLeft || `calc((100% - ${width}) / 2)`;
+		const top = sizedTop || `calc((100% - ${height}) / 2)`;
+		canvas.style.setProperty('top', sized ? top : '0px');
+		canvas.style.setProperty('left', sized ? left : '0px');
 	}
 
 	function applyLayout() {
 		const { clientWidth, clientHeight } = document.documentElement;
-		const requestedWidth = sized ? viewportLength(sizedWidth, clientWidth) + widthOffset : clientWidth;
-		const requestedHeight = sized ? viewportLength(sizedHeight, clientHeight) + heightOffset : clientHeight;
+		const requestedWidth = sized ? viewportLength(sizedWidth, clientWidth) : clientWidth;
+		const requestedHeight = sized ? viewportLength(sizedHeight, clientHeight) : clientHeight;
 		const width = `${gridLength(requestedWidth, clientWidth, cellSize)}px`;
 		const height = `${gridLength(requestedHeight, clientHeight, cellSize)}px`;
 		const sizeChanged = canvas.style.getPropertyValue('width') !== width
@@ -977,13 +788,16 @@ function startBinry(canvas, {
 			: null;
 
 		applyPosition(width, height);
+
+		// Without ResizeObserver, the snapped CSS dimensions are the layout source.
+		if (!observer) resize({ width: parseFloat(width), height: parseFloat(height) });
 		if (!sizeChanged) return;
 
-		resizeAnimation?.cancel();
+		if (resizeAnimation) resizeAnimation.cancel();
 		canvas.style.setProperty('width', width);
 		canvas.style.setProperty('height', height);
 
-		if (!before?.width || !before.height) return;
+		if (!before || !before.width || !before.height) return;
 		const after = canvas.getBoundingClientRect();
 		if (!after.width || !after.height) return;
 
@@ -994,58 +808,57 @@ function startBinry(canvas, {
 			{ transformOrigin: 'top left', transform: `translate(${x}px, ${y}px) scale(${before.width / after.width}, ${before.height / after.height})` },
 			{ transformOrigin: 'top left', transform: 'none' },
 		], { duration: 180, easing: 'ease-out' });
-		resizeAnimation.onfinish = () => {
-			if (sized) debug?.queuePosition();
-		};
 	}
 
 	// Attach instance listeners and reveal the canvas through its first draw.
-	document.addEventListener('keydown', handleDebugKey, { signal });
-	document.addEventListener('visibilitychange', () => {
+	listen(document, 'visibilitychange', () => {
 		focused = document.hasFocus();
 		syncVisibility();
-		if (sized) debug?.queuePosition();
-	}, { signal });
-	motion.addEventListener('change', () => {
+	});
+
+	function syncMotion() {
 		if (motion.matches) {
-			appearAnimation?.cancel();
-			resizeAnimation?.cancel();
+			if (appearAnimation) appearAnimation.cancel();
+			if (resizeAnimation) resizeAnimation.cancel();
 		}
 		syncAnimation();
-	}, { signal });
+	}
+	if (motion.addEventListener) {
+		listen(motion, 'change', syncMotion);
+	} else if (motion.addListener) {
+		motion.addListener(syncMotion);
+		cleanups.push(() => motion.removeListener(syncMotion));
+	}
+
 	const syncFocus = () => {
 		const hasFocus = document.hasFocus();
 		if (focused === hasFocus) return;
 		focused = hasFocus;
 		nextFrameAt = undefined;
 		syncAnimation();
-		debug?.restartSampling();
 	};
-	window.addEventListener('focus', syncFocus, { signal });
-	window.addEventListener('blur', syncFocus, { signal });
-	window.addEventListener('resize', () => {
-		applyLayout();
-		if (sized) debug?.queuePosition();
-	}, { signal });
-
-	syncPointerListeners();
+	listen(window, 'focus', syncFocus);
+	listen(window, 'blur', syncFocus);
+	listen(window, 'resize', applyLayout);
+	if (scroll) {
+		listen(window, window.PointerEvent ? 'pointermove' : 'mousemove', trackPointer);
+		listen(document.documentElement, window.PointerEvent ? 'pointerleave' : 'mouseleave', resetPointer);
+	}
 
 	canvas.style.setProperty('visibility', 'hidden');
 	applyLayout();
 	canvas.hidden = false;
-	observer.observe(canvas);
+	if (observer) observer.observe(canvas);
 
 	return () => {
-		if (signal.aborted) return;
+		if (stopped) return;
 
-		listeners.abort();
-		observer.disconnect();
+		stopped = true;
+		for (const cleanup of cleanups) cleanup();
+		if (observer) observer.disconnect();
 		stopAnimation();
-		cancelGridRebuild();
-		appearAnimation?.cancel();
-		resizeAnimation?.cancel();
-		debug?.close();
-		debug = undefined;
+		if (appearAnimation) appearAnimation.cancel();
+		if (resizeAnimation) resizeAnimation.cancel();
 		strip = undefined;
 		canvas.hidden = initiallyHidden;
 		canvas.classList.remove('is-ready');
@@ -1057,232 +870,34 @@ function startBinry(canvas, {
 	};
 }
 
-function openDebugPanel(canvas, { fontFamily, layoutWidth, layoutHeight, sized, scroll, cellSize, editEdge, depth, sampling }) {
-	const panel = document.createElement('pre');
-	Object.assign(panel.style, {
-		position: 'fixed',
-		top: 'max(8px, env(safe-area-inset-top))',
-		left: 'max(8px, env(safe-area-inset-left))',
-		zIndex: '2147483647',
-		boxSizing: 'border-box',
-		width: 'max-content',
-		transformOrigin: 'top left',
-		margin: '0',
-		padding: '8px',
-		borderRadius: '5px',
-		background: 'rgb(0 0 0 / 80%)',
-		color: '#fff',
-		font: `13px/18px ${fontFamily}`,
-		textShadow: 'none',
-		whiteSpace: 'pre',
-		fontVariantNumeric: 'tabular-nums',
-		pointerEvents: 'none',
-	});
-	const metricsLine = document.createTextNode('');
-	const targetLine = document.createTextNode('');
-	const scrollLine = document.createTextNode('');
-	const edgesLine = document.createTextNode('');
-	const modeLine = document.createTextNode('');
-	const positionLines = document.createTextNode('');
-	const dimensionsLine = document.createTextNode('');
-	const fontLine = document.createTextNode('');
-	const keyColumnWidth = 6;
-	const labelIndent = ' '.repeat(keyColumnWidth);
-	const controlLine = (key, label) => `[${key}]`.padEnd(keyColumnWidth) + label;
-	const zeroMetrics = formatMetrics(0, 0, '0.00');
-	let positionFrame;
-	let previousDepth;
-	let previousTarget;
-	let previousDimensions;
-	let sampleStart;
-	let frames;
-	let updates;
-	let updateTime;
-	restartSampling();
-	setScroll(scroll);
-	setEdges(depth, editEdge);
-	setFontSize(cellSize);
-	setLayout(sized);
-	panel.append(
-		metricsLine,
-		'\n',
-		targetLine,
-		'\n\n',
-		scrollLine,
-		'\n',
-		edgesLine,
-		'\n\n',
-		modeLine,
-		'\n',
-		dimensionsLine,
-		positionLines,
-		'\n',
-		fontLine,
-		'\n\n',
-		controlLine('D', 'Close debug menu'),
-	);
-	document.body.append(panel);
-
-	// Keep the menu width stable as values change and fit small viewports.
-	let widest = 0;
-	let fitFrame;
-	function queueFit() {
-		if (fitFrame === undefined) fitFrame = requestAnimationFrame(fitPanel);
+// Parse each JSON attribute independently so malformed input affects only one setting.
+function parseSetting(value) {
+	if (value === undefined) return undefined;
+	try {
+		return JSON.parse(value);
+	} catch (error) {
+		return undefined;
 	}
-	function fitPanel() {
-		if (fitFrame !== undefined) cancelAnimationFrame(fitFrame);
-		fitFrame = undefined;
-		const { clientWidth, clientHeight } = document.documentElement;
-		const { left, top } = panel.getBoundingClientRect();
-		const width = panel.offsetWidth;
-		const height = panel.offsetHeight;
-		if (width > widest) {
-			widest = width;
-			panel.style.minWidth = `${width}px`;
-		}
-		const scale = Math.min(1, (clientWidth - left - 8) / width, (clientHeight - top - 8) / height);
-		const transform = `scale(${Math.max(0, scale)})`;
-		if (panel.style.transform !== transform) panel.style.transform = transform;
-	}
-	const panelObserver = new ResizeObserver(fitPanel);
-	panelObserver.observe(panel);
-	window.addEventListener('resize', queueFit);
-	fitPanel();
+}
 
-	// Sample on the renderer's clock so a paused grid needs no timer.
-	function resetSample(now) {
-		sampleStart = now;
-		frames = updates = updateTime = 0;
-	}
-
-	function recordUpdate(start, drew) {
-		const now = performance.now();
-		if (drew) frames++;
-		updates++;
-		updateTime += now - start;
-		const elapsed = now - sampleStart;
-		if (elapsed < 1000) return;
-
-		const fps = Math.round(frames * 1000 / elapsed);
-		const rate = Math.round(updates * 1000 / elapsed);
-		const metrics = formatMetrics(fps, rate, (updateTime / updates).toFixed(2));
-		if (metricsLine.data !== metrics) metricsLine.data = metrics;
-		resetSample(now);
-	}
-
-	function formatMetrics(fps, updatesPerSecond, average) {
-		return `${String(fps).padStart(2, '0')} FPS · ${String(updatesPerSecond).padStart(2, '0')} u/s · ${average} ms/u`;
-	}
-
-	function setScroll(enabled) {
-		scrollLine.data = controlLine('S', `Scroll: ${enabled ? 'On' : 'Off'}`);
-	}
-
-	function setEdges(values, target) {
-		if (target === previousTarget && previousDepth
-			&& EDGE_NAMES.every(name => previousDepth[name] === values[name])) return;
-		previousDepth = values;
-		previousTarget = target;
-		const active = EDGE_NAMES.some(name => values[name]);
-		edgesLine.data = controlLine('X', `Edge fade: ${active ? 'On' : 'Off'}`)
-			+ '\n' + controlLine('E', `Adjust: ${target}`)
-			+ '\n' + controlLine('2/8', 'Cells −/+')
-			+ '\n' + controlLine('T/B', `Top: ${values.top || 'Off'}  Bottom: ${values.bottom || 'Off'}`)
-			+ '\n' + controlLine('L/R', `Left: ${values.left || 'Off'}  Right: ${values.right || 'Off'}`);
-	}
-
-	function setFontSize(size) {
-		fontLine.data = controlLine('m/M', `Font: ${size} px`);
-	}
-
-	function setLayout(isSized) {
-		cancelPositionUpdate();
-		sized = isSized;
-		modeLine.data = controlLine('F', `Mode: ${isSized ? 'Sized' : 'Fullscreen'}`);
-		previousDimensions = undefined;
-		syncDimensions(layoutWidth, layoutHeight);
-		syncPosition(isSized);
-	}
-
-	function syncPosition(isSized) {
-		if (!isSized) {
-			if (positionLines.data) positionLines.data = '';
-			return;
-		}
-
-		const { left, top } = canvas.getBoundingClientRect();
-		const position = '\n' + controlLine('←/→', `x=${Math.round(left)}px`)
-			+ '\n' + controlLine('↑/↓', `y=${Math.round(top)}px`);
-		if (positionLines.data !== position) positionLines.data = position;
-	}
-
-	function queuePosition() {
-		if (!sized || positionFrame !== undefined || document.hidden) return;
-
-		positionFrame = requestAnimationFrame(() => {
-			positionFrame = undefined;
-			syncPosition(true);
+// The deferred script runs after parsing. Manual integrations omit data-binry.
+if (typeof document !== 'undefined' && document.querySelectorAll) {
+	for (const canvas of Array.from(document.querySelectorAll('canvas[data-binry]'))) {
+		const data = canvas.dataset;
+		startBinry(canvas, {
+			mode: data.mode,
+			width: data.width,
+			height: data.height,
+			x: data.x === 'auto' ? undefined : data.x,
+			y: data.y === 'auto' ? undefined : data.y,
+			message: data.randomString,
+			background: data.background,
+			shades: parseSetting(data.shades),
+			cellSize: parseSetting(data.cellSize),
+			edgeRows: parseSetting(data.edgeRows),
+			scroll: parseSetting(data.scroll),
 		});
 	}
-
-	function cancelPositionUpdate() {
-		if (positionFrame === undefined) return;
-
-		cancelAnimationFrame(positionFrame);
-		positionFrame = undefined;
-	}
-
-	function syncDimensions(width, height) {
-		const bitmapWidth = canvas.width;
-		const bitmapHeight = canvas.height;
-		if (previousDimensions && width === layoutWidth && height === layoutHeight
-			&& previousDimensions.width === bitmapWidth && previousDimensions.height === bitmapHeight) return;
-		layoutWidth = width;
-		layoutHeight = height;
-		previousDimensions = { width: bitmapWidth, height: bitmapHeight };
-		const widthText = `Width: ${width} px`;
-		const heightText = `Height: ${height} px`;
-		let dimensions = sized
-			? controlLine('w/W', widthText) + '\n' + controlLine('h/H', heightText)
-			: labelIndent + widthText + '\n' + labelIndent + heightText;
-		if (bitmapWidth !== width || bitmapHeight !== height) {
-			dimensions += `\n${labelIndent}Bitmap: ${bitmapWidth} × ${bitmapHeight} px`;
-		}
-		if (dimensionsLine.data !== dimensions) dimensionsLine.data = dimensions;
-	}
-
-	function restartSampling() {
-		if (metricsLine.data !== zeroMetrics) metricsLine.data = zeroMetrics;
-		const focused = document.hasFocus();
-		const rate = focused ? FOCUSED_RATE : UNFOCUSED_RATE;
-		const target = sampling ? `Target    ${rate} u/s (${focused ? 'focused' : 'unfocused'})` : 'Target    Paused';
-		if (targetLine.data !== target) targetLine.data = target;
-		resetSample(performance.now());
-		if (document.hidden) cancelPositionUpdate();
-	}
-
-	return {
-		setScroll,
-		setEdges,
-		setFontSize,
-		setLayout,
-		queuePosition,
-		syncDimensions,
-		restartSampling,
-		setSampling(enabled) {
-			if (enabled === sampling) return;
-			sampling = enabled;
-			restartSampling();
-		},
-		recordUpdate,
-		close() {
-			if (fitFrame !== undefined) cancelAnimationFrame(fitFrame);
-			cancelPositionUpdate();
-			panelObserver.disconnect();
-			window.removeEventListener('resize', queueFit);
-			panel.remove();
-		},
-	};
 }
 
 return { startBinry };
