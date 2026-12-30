@@ -2,7 +2,7 @@
 
 [Quick start and full canvas example](../README.md#options-and-layout) · [CSS layout](../README.md#canvas-styling-and-layout) · [Debug shortcuts](../README.md#debug-controls)
 
-Except for the debug motion and pause options, these settings apply to both [production](../js/binr_y.js) and [debug](../js/binr_y.dbg.js) scripts from build 56 onward. See [browser compatibility](../README.md#browser-compatibility). Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even if its value is `"false"`. Remove the attribute for manual startup.
+Except for the debug build 57 motion option, these settings apply to both [production](../js/binr_y.js) and [debug](../js/binr_y.dbg.js) scripts from build 56 onward. See [browser compatibility](../README.md#browser-compatibility). Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even if its value is `"false"`. Remove the attribute for manual startup.
 
 ## All settings
 
@@ -21,8 +21,7 @@ Defaults apply when a setting is missing or invalid. The demo overrides several 
 | `data-background` | `background` | Canvas-compatible CSS color. Choose an opaque color matching the page. | CSS theme, then `#e4e4de` |
 | `data-shades` | `shades` | Array of 1–8 CSS color strings | CSS theme, then black at 24%, 16%, 12% and 6% opacity |
 | `data-scroll` | `scroll` | Boolean `true` or `false` | `true` |
-| `data-pause-button` | `pauseButton` | Button ID, debug build 58 or later | No button |
-| `data-reduced-motion` | `animateWithReducedMotion` | Boolean, debug build 57 or later | `false` |
+| `data-reduced-motion` | `animateWithReducedMotion` | Boolean, debug build 57 only | `false` |
 
 ### Attribute syntax and fallbacks
 
@@ -83,16 +82,6 @@ Lengths accept decimals such as `62.5%`. Include the unit even for zero. Use `0p
 	data-x="auto" data-y="24px"></canvas>
 ```
 
-## Pause control
-
-Set `data-pause-button="matrix-pause"` on the canvas or pass `pauseButton: 'matrix-pause'` at startup. Provide a dedicated plain-text button whose `aria-controls` matches the canvas ID.
-
-```html
-<button id="matrix-pause" type="button" aria-controls="binr_y" hidden>Pause matrix</button>
-```
-
-Debug build 58 reveals the button when the renderer starts. A missing or mismatched button leaves the canvas running without a control. Production build 56 ignores this setting. Pause stops random updates, edge swaps and scrolling until the visitor resumes. Visibility and motion preference changes preserve this choice, even with the reduced-motion override. Cleanup restores the original button state.
-
 ## Text input and motion
 
 `data-random-string="Hello"` seeds the digit generator with the UTF-8 bytes of `Hello`. Missing, empty or oversized text generates a random 16-bit seed once per startup. The initial grid, new cells exposed by scrolling and random updates all draw from one continuous sequence. The generator keeps going across row boundaries, so short inputs do not tile the grid. Natural runs of identical digits can still occur.
@@ -103,7 +92,7 @@ When upgrading from production build 51, replace `data-message` with `data-rando
 
 Cell size controls digit size, grid spacing and the mouse movement threshold. Setting `scroll` to false keeps random updates and edge animation active. System reduced motion keeps the matrix static by default. Hidden tabs suspend updates.
 
-In debug build 57 or later, use `data-reduced-motion="true"` or start an unmarked canvas manually after the visitor explicitly chooses motion.
+In debug build 57, use `data-reduced-motion="true"` or start an unmarked canvas manually after the visitor explicitly chooses motion.
 
 ```js
 const stop = Binry.startBinry(canvas, { animateWithReducedMotion: true });

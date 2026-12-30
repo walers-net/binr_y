@@ -51,7 +51,7 @@ Both standalone scripts target ES2015 syntax and require Canvas 2D, typed arrays
 
 ## Options and layout
 
-The [complete settings reference](docs/settings.md) lists all 13 demo settings, their JavaScript equivalents, accepted values, defaults and fallbacks. This is the demo configuration.
+The [complete settings reference](docs/settings.md) lists all 12 demo settings, their JavaScript equivalents, accepted values, defaults and fallbacks. This is the demo configuration.
 
 ```html
 <canvas id="binr_y" class="binr_y" aria-hidden="true" hidden
@@ -67,9 +67,7 @@ The [complete settings reference](docs/settings.md) lists all 13 demo settings, 
 	data-background="#e4e4de"
 	data-shades='["rgb(0 0 0 / 24%)","rgb(0 0 0 / 16%)","rgb(0 0 0 / 12%)","rgb(0 0 0 / 6%)"]'
 	data-scroll="true"
-	data-pause-button="matrix-pause"
 	data-reduced-motion="false"></canvas>
-<button id="matrix-pause" type="button" aria-controls="binr_y" hidden>Pause matrix</button>
 ```
 
 The matrix is centered and fades only at the top and bottom. At a 1280 × 800 CSS-pixel viewport, the grid rounds to 1275 × 720 px and starts at x=2.5 px, y=40 px. Remove `data-background` and `data-shades` to inherit the [CSS theme](#theme-and-fonts).
@@ -123,10 +121,6 @@ Canvas attributes or manual options take precedence over CSS, followed by built-
 - Load the updated stylesheet alongside the script. Fixed positioning, stacking and pointer handling moved from JavaScript to `.binr_y`.
 - Remove `data-demo` from the canvas. The lighter demo palette is now the default. If your page uses a different background, set `--binr-y-background` explicitly.
 - For older module or classic bundle integrations, choose one of the [two standalone scripts](#production-and-demo-scripts).
-
-## Pause the matrix
-
-Tab to **Pause matrix** and press Enter or Space. Use **Resume matrix** to restart. The demo remembers the choice across tab switches. When the system blocks animation, the button reads **Reduced motion**. This control is available in debug build 58 independently of the debug panel.
 
 ## Debug controls
 

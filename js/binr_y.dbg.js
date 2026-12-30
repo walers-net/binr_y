@@ -5,7 +5,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1230 (58)
+ * @version v26.1230 (57)
  */
 
 const Binry = (() => {
@@ -144,7 +144,6 @@ function resolveSettings(options, theme, context) {
 		top: layoutLength(options.y, -Infinity, null),
 		message: typeof message === 'string' && message.length <= MAX_SEED_LENGTH ? message : '',
 		cellSize: Number.isFinite(cellSize) && cellSize >= MIN_CELL_SIZE && cellSize <= MAX_CELL_SIZE ? cellSize : 16,
-		pauseButton: typeof options.pauseButton === 'string' ? options.pauseButton : '',
 		animateWithReducedMotion: options.animateWithReducedMotion === true,
 		scroll: typeof scroll === 'boolean' ? scroll : pointer,
 		depths: parseEdgeDepths(edgeRows),
@@ -217,14 +216,13 @@ function startBinry(canvas, options) {
 	const {
 		sized: initialSized, scroll: initialScroll, cellSize: initialCellSize, depths: initialDepths,
 		width: sizedWidth, height: sizedHeight, left: sizedLeft, top: sizedTop,
-		message, shades, background, perEdge, animateWithReducedMotion, pauseButton,
+		message, shades, background, perEdge, animateWithReducedMotion,
 	} = resolveSettings(options, theme, atlasContext);
 	let sized = initialSized;
 	let scroll = initialScroll;
 	let cellSize = initialCellSize;
 	let depths = initialDepths;
 	let muted = false;
-	let paused = false;
 	let editEdge = 'all';
 	// Keep the debug selection separate so toggling a side preserves its depth.
 	const initialEdges = perEdge
@@ -745,13 +743,9 @@ function startBinry(canvas, options) {
 		originY = undefined;
 	}
 
-	function motionBlocked() {
-		return motion.matches && !animateWithReducedMotion;
-	}
-
 	function canAnimate() {
 		// Focus can return before visibilitychange restores the drawing buffers.
-		return !document.hidden && !paused && !motionBlocked() && cellCount > 0
+		return !document.hidden && (animateWithReducedMotion || !motion.matches) && cellCount > 0
 			&& atlas.width > 0 && atlas.height > 0;
 	}
 
@@ -823,7 +817,7 @@ function startBinry(canvas, options) {
 				ready = true;
 				canvas.style.setProperty('visibility', 'visible');
 				canvas.classList.add('is-ready');
-				if (!paused && !motion.matches && canvas.animate) {
+				if (!motion.matches && canvas.animate) {
 					appearAnimation = canvas.animate([{ opacity: 0 }, { opacity: 1 }], {
 						duration: 400,
 						easing: 'ease-out',
@@ -1044,7 +1038,7 @@ function startBinry(canvas, options) {
 		const height = `${gridLength(requestedHeight, clientHeight, cellSize)}px`;
 		const sizeChanged = canvas.style.getPropertyValue('width') !== width
 			|| canvas.style.getPropertyValue('height') !== height;
-		const before = sizeChanged && ready && !paused && !document.hidden && !motion.matches && canvas.animate
+		const before = sizeChanged && ready && !document.hidden && !motion.matches && canvas.animate
 			? canvas.getBoundingClientRect()
 			: null;
 
@@ -1082,40 +1076,13 @@ function startBinry(canvas, options) {
 		if (sized && debug) debug.queuePosition();
 	});
 
-	const button = pauseButton && document.getElementById(pauseButton);
-	const control = button && button.tagName === 'BUTTON' && button.type === 'button'
-		&& canvas.id && button.getAttribute('aria-controls') === canvas.id ? button : null;
-
-	// System changes temporarily block motion without changing the visitor's choice.
-	function syncControl() {
-		control.disabled = motionBlocked();
-		control.textContent = control.disabled ? 'Reduced motion' : paused ? 'Resume matrix' : 'Pause matrix';
-	}
-
 	function syncMotion() {
-		if (control) syncControl();
-		if (paused || motion.matches) {
+		if (motion.matches) {
 			if (appearAnimation) appearAnimation.cancel();
 			if (resizeAnimation) resizeAnimation.cancel();
 		}
 		syncAnimation();
 	}
-
-	if (control) {
-		const { hidden, disabled, textContent } = control;
-		listen(control, 'click', () => {
-			paused = !paused;
-			syncMotion();
-		});
-		syncControl();
-		control.hidden = false;
-		cleanups.push(() => {
-			control.hidden = hidden;
-			control.disabled = disabled;
-			control.textContent = textContent;
-		});
-	}
-
 	if (motion.addEventListener) {
 		listen(motion, 'change', syncMotion);
 	} else if (motion.addListener) {
@@ -1428,7 +1395,6 @@ if (typeof document !== 'undefined' && document.querySelectorAll) {
 			shades: parseSetting(data.shades, JSON_LIMITS.shades),
 			cellSize: parseSetting(data.cellSize, JSON_LIMITS.cellSize),
 			edgeRows: parseSetting(data.edgeRows, JSON_LIMITS.edgeRows),
-			pauseButton: data.pauseButton,
 			scroll: parseSetting(data.scroll, JSON_LIMITS.scroll),
 			animateWithReducedMotion: parseSetting(data.reducedMotion, JSON_LIMITS.animateWithReducedMotion),
 		});
