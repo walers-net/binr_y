@@ -1,6 +1,6 @@
 # binr_y settings
 
-[Quick start and full canvas example](../README.md#options-and-layout) · [CSS layout](../README.md#canvas-styling-and-layout) · [Debug shortcuts](../README.md#debug-controls)
+[Quick start](../README.md#quick-start) · [Full canvas example](../README.md#options-and-layout) · [CSS layout](../README.md#canvas-styling-and-layout) · [Debug shortcuts](../README.md#debug-controls)
 
 [Production build 61](../js/binr_y.js) supports 11 canvas settings. [Debug build 61](../js/binr_y.dbg.js) adds `data-reduced-motion` and supports [separate debug controls for each canvas](#debugging-multiple-canvases). See [browser compatibility](../README.md#browser-compatibility).
 
@@ -74,11 +74,12 @@ The renderer skips JSON parsing for each oversized attribute and keeps the remai
 
 ## Stylesheet scope
 
-Load [binr_y.css](../css/binr_y.css) for the matrix. The demo page uses a separate stylesheet, `base.css`. The debug panel sets its own styles in JavaScript.
+Load [binr_y.css](../css/binr_y.css) with [binr_y.js](../js/binr_y.js) for production. The stylesheet matches marked canvases only. The script looks for `canvas[data-binry]` once, after parsing the document. Reserve these markers for matrices so charts and other canvases retain their own styles.
 
 | Markup | Matrix styles | Automatic startup |
 | --- | --- | --- |
 | `<canvas data-binry></canvas>` | Yes | Yes |
+| `<canvas data-binry="false"></canvas>` | Yes | Yes |
 | `<canvas class="binr_y"></canvas>` | Yes | No |
 | `<canvas></canvas>` | No | No |
 | `<div class="binr_y"></div>` | No | No |
@@ -86,6 +87,17 @@ Load [binr_y.css](../css/binr_y.css) for the matrix. The demo page uses a separa
 A canvas can use both markers, as in the demo. To override defaults in build 61, use `canvas.binr_y` for class-based markup or `canvas[data-binry]` for attribute-only markup. A bare `.binr_y` selector has lower specificity. Use an ID to style just one matrix.
 
 ### Integrating with an existing page
+
+For a page with an existing chart, add a separate decorative canvas. Leave the chart’s attributes unchanged. Here the matrix uses a light background and a 12-row fade on the top and bottom.
+
+```html
+<canvas data-binry aria-hidden="true" hidden
+	data-background="#f8fafc"
+	data-edge-rows='{"top":12,"bottom":12}'></canvas>
+<canvas id="chart"></canvas>
+```
+
+The renderer sets `width`, `height`, `left`, `top` and `visibility` on the matrix canvas. It never writes to the parent’s style, even during resize or cleanup. Mouse movement is observed on the window, so the canvas can keep `pointer-events: none`. Set `data-scroll="false"` to disable mouse shifts.
 
 Load the dedicated stylesheet after the site’s general styles. It resets ordinary canvas styles on the matrix with `all: initial` before setting its layout and theme. Custom properties still participate in the cascade. Load intentional theme overrides afterward.
 
@@ -155,6 +167,7 @@ The renderer checks explicit attributes or manual options first, then the canvas
 To share colors across canvases, omit both color attributes and load your overrides after [binr_y.css](../css/binr_y.css). CSS uses a vertical bar between shades.
 
 ```css
+canvas[data-binry],
 canvas.binr_y {
 	--binr-y-background: #101820;
 	--binr-y-shades: #ffffff66 | #ffffff33 | #ffffff1a;
@@ -191,7 +204,7 @@ The debug script sets panel styles directly on the generated elements. It needs 
 
 ## Manual start and cleanup
 
-Omit `data-binry` and pass native JavaScript values to `Binry.startBinry`. Manual calls read the supplied options and CSS. They do not merge in canvas data attributes. With a deferred script in the head, wait for `DOMContentLoaded` before calling the API from an inline script.
+Keep `class="binr_y"` for the canvas styles. Omit `data-binry` and pass native JavaScript values to `Binry.startBinry`. Manual calls read the supplied options and CSS. They do not merge in canvas data attributes. With a deferred script in the head, wait for `DOMContentLoaded` before calling the API from an inline script.
 
 ```html
 <canvas id="matrix" class="binr_y" aria-hidden="true" hidden></canvas>

@@ -6,33 +6,30 @@ Open [the demo](index.html) and move the mouse to shift the grid. Press `d` to i
 
 ![Red binr_y title over an animated grid of binary digits fading at the top and bottom](docs/demo.gif)
 
-*Build 59 · Chromium · 1280 × 800 · 5-second loop. The recording plays forward and backward to loop smoothly.*
-
 [Settings reference](docs/settings.md) · [Debug controls](#debug-controls)
 
 ## Quick start
 
-To add the background to an existing site, copy [css/binr_y.css](css/binr_y.css) and [js/binr_y.js](js/binr_y.js). Load the stylesheet after your site styles and the script with `defer`. Place the canvas directly inside `body`, before your existing content. Keep your current page layout, classes and typography. Leave out `css/base.css` and the debug script.
+**Build 61 embeds directly in an existing page with two files.** Copy [css/binr_y.css](css/binr_y.css) and [js/binr_y.js](js/binr_y.js). No wrapper, page class or initialization code is required.
+
+Add these lines to `<head>` after your site styles. Adjust the paths to match your site.
 
 ```html
-<!DOCTYPE html>
-<html lang="en">
-<head>
-	<meta charset="utf-8">
-	<title>Binary matrix</title>
-	<link rel="stylesheet" href="./css/binr_y.css">
-	<script src="./js/binr_y.js" defer></script>
-</head>
-<body>
-	<canvas data-binry aria-hidden="true" hidden></canvas>
-	<!-- Your existing content goes here. -->
-</body>
-</html>
+<link rel="stylesheet" href="./css/binr_y.css">
+<script src="./js/binr_y.js" defer></script>
 ```
 
-See the working integration example for a page with its own canvas and button. Read [stylesheet scope](docs/settings.md#stylesheet-scope) if the matrix appears clipped or hidden.
+Place the background canvas immediately inside `<body>`, before the existing content.
 
-This creates a fullscreen grid with 16 px cells, mouse scrolling and no edge fade. Add only the attributes you want to change. If a template supplies the settings, follow the [guide to escaping dynamic canvas attributes](docs/settings.md#escaping-dynamic-canvas-attributes).
+```html
+<canvas data-binry aria-hidden="true" hidden></canvas>
+```
+
+`data-binry` activates both the dedicated styles and automatic startup. The renderer reveals the canvas after its first draw. The default grid uses 16 px cells, follows mouse movement and has no edge fade. The canvas lets clicks and taps pass through to the page.
+
+**Host page compatibility.** The renderer leaves the parent’s styles and stacking context untouched. Keep `css/base.css` and `body.binry-demo` on the demo page only. If the grid disappears behind an opaque background, see [integration troubleshooting](docs/settings.md#integrating-with-an-existing-page).
+
+For settings supplied by a template, see [escaping dynamic canvas attributes](docs/settings.md#escaping-dynamic-canvas-attributes).
 
 ## Production and demo scripts
 
@@ -83,9 +80,7 @@ The demo uses the project description as its seed. The same seed and grid size r
 
 ### Properties controlled by CSS
 
-For embedding, load only [`css/binr_y.css`](css/binr_y.css). Its rules apply to `canvas[data-binry]` and `canvas.binr_y`. The demo’s [base.css](css/base.css) targets `body.binry-demo` and its banner and footer. The debug panel styles live in JavaScript.
-
-Use `data-binry` for automatic startup. For [manual startup](docs/settings.md#manual-start-and-cleanup), keep `class="binr_y"` and omit `data-binry`. When upgrading to build 61, change custom `.binr_y` selectors to `canvas.binr_y` to match the new specificity. Load overrides after the renderer stylesheet or use a unique canvas ID.
+The [dedicated stylesheet](css/binr_y.css) targets only `canvas[data-binry]` and `canvas.binr_y`, including their hidden states. It resets common host styles on those canvases before applying the defaults below.
 
 | Property | Default | Effect |
 | --- | --- | --- |
@@ -109,9 +104,10 @@ Use `data-binry` for automatic startup. For [manual startup](docs/settings.md#ma
 
 JavaScript reads the following CSS values to draw the matrix and style the debug overlay. Standard CSS `color` and `background-color` do not recolor the pixels drawn inside the canvas.
 
-Load your overrides after `binr_y.css` and before starting the renderer. For example, this restores the darker palette used before build 44.
+Load overrides after `binr_y.css` and before starting the renderer. This example darkens the digits for both automatic and manual canvases. Omit `data-shades` to use the CSS palette.
 
 ```css
+canvas[data-binry],
 canvas.binr_y {
 	--binr-y-shades: rgb(0 0 0 / 40%) | rgb(0 0 0 / 30%) | rgb(0 0 0 / 20%) | rgb(0 0 0 / 10%);
 }
@@ -126,11 +122,12 @@ canvas.binr_y {
 
 Canvas attributes or manual options take precedence over CSS, followed by built-in defaults. An invalid palette length falls back to the entire next palette. An invalid shade uses the corresponding fallback shade, cycling through shorter fallback palettes. Restart the renderer to pick up new color values.
 
-### Upgrading to build 44
+### Upgrading to build 61
 
-- Load the updated stylesheet alongside the script. Fixed positioning, stacking and pointer handling moved from JavaScript to `.binr_y`.
-- Remove `data-demo` from the canvas. The lighter demo palette is now the default. If your page uses a different background, set `--binr-y-background` explicitly.
-- For older module or classic bundle integrations, choose one of the [two standalone scripts](#production-and-demo-scripts).
+- Update the stylesheet and your chosen script together. The renderer no longer sets or restores `isolation` on the parent. Check pages that relied on that stacking context.
+- Existing canvases with both `class="binr_y"` and `data-binry` still work. For a manually started canvas, keep the class and omit the automatic startup marker.
+- Use the [new canvas selectors](docs/settings.md#stylesheet-scope) for theme overrides. The old `.binr_y` selector alone has lower specificity.
+- For older demos, remove `data-demo` and set `--binr-y-background` to match the page. See [production and demo scripts](#production-and-demo-scripts) for the seed attribute migration.
 
 ## Debug controls
 
