@@ -24,11 +24,35 @@ Defaults apply when a setting is missing or invalid. The demo overrides several 
 
 ### Attribute syntax and fallbacks
 
-Use plain text for mode, lengths, message and background. The script parses `data-cell-size`, `data-edge-rows`, `data-shades` and `data-scroll` as JSON. Use lowercase booleans, numbers without units, double quotes around JSON keys and strings, and single quotes around the HTML attribute for arrays and objects.
+Use plain text for mode, lengths, message and background. The script parses `data-cell-size`, `data-edge-rows`, `data-shades` and `data-scroll` as JSON. Use lowercase booleans, numbers without units, double quotes around JSON keys and strings, and single quotes around static HTML attributes that contain JSON double quotes.
 
 - `data-cell-size="17"` selects 17 px cells. `data-cell-size="17px"` falls back to 16.
 - `data-scroll="false"` disables mouse shifts. An empty attribute or `"off"` falls back to true.
 - Malformed JSON resets only that setting. Valid settings on the same canvas still apply.
+
+## Escaping dynamic canvas attributes
+
+When a server template builds the canvas, keep the attribute names fixed and quote every value. Use the template’s HTML attribute encoder once, at the point where it writes each value. If your template already escapes quoted attributes, pass it the unescaped text or serialized JSON.
+
+- For `data-random-string`, escape the original text directly.
+- For `data-shades` and other JSON settings, serialize the value first, then escape the entire JSON string for the surrounding HTML attribute. JSON serialization alone leaves characters that can end the attribute. A backslash before a quote has no special meaning to the HTML parser.
+
+This PHP example uses both quote styles. Replace the sample values with your application’s settings.
+
+```php
+<?php
+$seed = 'Ada\'s "A & B" <demo>';
+$shades = ['#112233', 'rgba(0, 0, 0, 0.25)'];
+$palette = json_encode($shades, JSON_THROW_ON_ERROR);
+?>
+<canvas class="binr_y" data-binry aria-hidden="true" hidden
+	data-random-string="<?= htmlspecialchars($seed, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"
+	data-shades='<?= htmlspecialchars($palette, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>'></canvas>
+```
+
+The browser decodes HTML character references before the renderer reads the attributes. The seed arrives as `Ada's "A & B" <demo>` and the palette parses as two colors. See [OWASP’s guidance on HTML attribute encoding](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html#output-encoding-for-html-attribute-contexts) and [PHP’s htmlspecialchars reference](https://www.php.net/manual/en/function.htmlspecialchars.php).
+
+If the values already exist in JavaScript, omit `data-binry` and use the [manual API](#manual-start-and-cleanup). Pass native values directly, for example `Binry.startBinry(canvas, { message: seed, shades })`. This avoids building an HTML string.
 
 ## Input limits
 

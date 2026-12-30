@@ -27,7 +27,7 @@ Copy [the stylesheet](css/binr_y.css) and [the production script](js/binr_y.js).
 </html>
 ```
 
-This creates a fullscreen grid with 16 px cells, mouse scrolling and no edge fade. Add only the attributes you want to change.
+This creates a fullscreen grid with 16 px cells, mouse scrolling and no edge fade. Add only the attributes you want to change. If a template supplies the settings, follow the [guide to escaping dynamic canvas attributes](docs/settings.md#escaping-dynamic-canvas-attributes).
 
 ## Production and demo scripts
 
