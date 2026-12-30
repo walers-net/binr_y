@@ -5,7 +5,7 @@
  *
  * @author Pascal Walers
  * @see https://pascal.walers.net
- * @version v26.1230 (54)
+ * @version v26.1230 (56)
  */
 
 const Binry = (() => {
@@ -31,6 +31,9 @@ const NO_FADE = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const EDGE_UPDATE_INTERVAL = 120;
 const MIN_CELL_SIZE = 12;
 const MAX_CELL_SIZE = 48;
+// Measure UTF-16 code units before allocating UTF-8 bytes or parsing JSON.
+const MAX_SEED_LENGTH = 4096;
+const JSON_LIMITS = { cellSize: 32, scroll: 32, edgeRows: 256, shades: 2048 };
 const DEFAULT_WIDTH = '640px';
 const DEFAULT_HEIGHT = '480px';
 const DEFAULT_BACKGROUND = '#e4e4de';
@@ -127,7 +130,7 @@ function resolveSettings(options, theme, context) {
 		height: layoutLength(options.height, 0, DEFAULT_HEIGHT),
 		left: layoutLength(options.x, -Infinity, null),
 		top: layoutLength(options.y, -Infinity, null),
-		message: typeof message === 'string' ? message : '',
+		message: typeof message === 'string' && message.length <= MAX_SEED_LENGTH ? message : '',
 		cellSize: Number.isFinite(cellSize) && cellSize >= MIN_CELL_SIZE && cellSize <= MAX_CELL_SIZE ? cellSize : 16,
 		scroll: typeof scroll === 'boolean' ? scroll : pointer,
 		depths: parseEdgeDepths(edgeRows),
@@ -871,8 +874,8 @@ function startBinry(canvas, options) {
 }
 
 // Parse each JSON attribute independently so malformed input affects only one setting.
-function parseSetting(value) {
-	if (value === undefined) return undefined;
+function parseSetting(value, limit) {
+	if (typeof value !== 'string' || value.length > limit) return undefined;
 	try {
 		return JSON.parse(value);
 	} catch (error) {
@@ -892,10 +895,10 @@ if (typeof document !== 'undefined' && document.querySelectorAll) {
 			y: data.y === 'auto' ? undefined : data.y,
 			message: data.randomString,
 			background: data.background,
-			shades: parseSetting(data.shades),
-			cellSize: parseSetting(data.cellSize),
-			edgeRows: parseSetting(data.edgeRows),
-			scroll: parseSetting(data.scroll),
+			shades: parseSetting(data.shades, JSON_LIMITS.shades),
+			cellSize: parseSetting(data.cellSize, JSON_LIMITS.cellSize),
+			edgeRows: parseSetting(data.edgeRows, JSON_LIMITS.edgeRows),
+			scroll: parseSetting(data.scroll, JSON_LIMITS.scroll),
 		});
 	}
 }

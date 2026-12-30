@@ -2,7 +2,7 @@
 
 [Quick start and full canvas example](../README.md#options-and-layout) · [CSS layout](../README.md#canvas-styling-and-layout) · [Debug shortcuts](../README.md#debug-controls)
 
-These settings apply to both [production](../js/binr_y.js) and [debug](../js/binr_y.dbg.js) scripts in build 54. See [browser compatibility](../README.md#browser-compatibility). Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even if its value is `"false"`. Remove the attribute for manual startup.
+These settings apply to both [production](../js/binr_y.js) and [debug](../js/binr_y.dbg.js) scripts in build 56. See [browser compatibility](../README.md#browser-compatibility). Load one script with `defer`. The script reads each marked canvas once when it runs. The presence of `data-binry` enables automatic startup, even if its value is `"false"`. Remove the attribute for manual startup.
 
 ## All settings
 
@@ -30,6 +30,20 @@ Use plain text for mode, lengths, message and background. The script parses `dat
 - `data-scroll="false"` disables mouse shifts. An empty attribute or `"off"` falls back to true.
 - Malformed JSON resets only that setting. Valid settings on the same canvas still apply.
 
+## Input limits
+
+Both scripts check JavaScript string length in UTF-16 code units. The limits are inclusive. For example, `A` counts as one unit and `🌙` counts as two. Attribute values are measured after HTML decoding, including JSON whitespace and punctuation.
+
+| Input | Maximum | Result when exceeded |
+| --- | ---: | --- |
+| `data-random-string` or manual `message` | 4,096 | Generate a random 16-bit seed before either UTF-8 encoder runs. |
+| `data-cell-size` | 32 | Use 16 CSS pixels. |
+| `data-scroll` | 32 | Enable mouse scrolling. |
+| `data-edge-rows` | 256 | Disable all fades. |
+| `data-shades` | 2,048 | Use the CSS palette, then built-in shades. |
+
+The renderer skips JSON parsing for each oversized attribute and keeps the remaining settings. Manual options already contain native values, so only the seed length limit applies to them. These checks bound renderer work after the browser has read the HTML.
+
 ## Size and position
 
 `fullscreen` starts at the top left and ignores width, height, x and y. `sized` rounds each requested dimension up to a whole cell and caps it at the largest grid that fits the viewport. Drawing stops when either viewport dimension cannot fit one cell.
@@ -44,7 +58,7 @@ Lengths accept decimals such as `62.5%`. Include the unit even for zero. Use `0p
 
 ## Text input and motion
 
-`data-random-string="Hello"` seeds the digit generator with the UTF-8 bytes of `Hello`. Missing or empty text generates a random 16-bit seed once per startup. The initial grid, new cells exposed by scrolling and random updates all draw from one continuous sequence. The generator keeps going across row boundaries, so short inputs do not tile the grid. Natural runs of identical digits can still occur.
+`data-random-string="Hello"` seeds the digit generator with the UTF-8 bytes of `Hello`. Missing, empty or oversized text generates a random 16-bit seed once per startup. The initial grid, new cells exposed by scrolling and random updates all draw from one continuous sequence. The generator keeps going across row boundaries, so short inputs do not tile the grid. Natural runs of identical digits can still occur.
 
 The same seed gives the same initial digits at the same grid size. Shades and update positions vary independently. The manual option remains `message` and uses the same fallback for missing, empty or non-string values.
 

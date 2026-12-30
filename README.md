@@ -31,7 +31,7 @@ This creates a fullscreen grid with 16 px cells, mouse scrolling and no edge fad
 
 ## Production and demo scripts
 
-Load **one** script per page. Both support the [manual JavaScript API](docs/settings.md#manual-start-and-cleanup). Both scripts now use `data-random-string` to seed the digits. When upgrading production from build 51, rename `data-message` to `data-random-string`. The text now seeds a pseudorandom sequence instead of repeating its UTF-8 bits. An empty or omitted attribute generates a random 16-bit seed.
+Load **one** script per page. Both support the [manual JavaScript API](docs/settings.md#manual-start-and-cleanup). Both scripts now use `data-random-string` to seed the digits. When upgrading production from build 51, rename `data-message` to `data-random-string`. The text now seeds a pseudorandom sequence instead of repeating its UTF-8 bits. An empty, omitted or oversized seed generates a random 16-bit value. See the [input limits](docs/settings.md#input-limits) for seed text and JSON attributes.
 
 | Script | When to use it |
 | --- | --- |
